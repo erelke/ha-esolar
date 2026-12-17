@@ -180,6 +180,10 @@ def _fetch_esolar_data(
                 plant_list,
             )
 
+        # Drop keys filled locally on a previous poll before API payloads are
+        # merged. Doing it later would delete a value the API sends this poll.
+        _drop_cached_derived(plant_info)
+
         web_get_plant_details(region, session, plant_info)
         web_get_device_list(region, session, plant_info)
         _ensure_inverter_devices(plant_info)
@@ -1225,6 +1229,13 @@ def _float_or_none(value):
 
 
 _DERIVED_KEY = "_compat_derived"
+_DERIVED_FIELDS = {
+    "todayEquivalentHours",
+    "totalEquivalentHours",
+    "usableBatCapacity",
+    "batteryWorkTime",
+    "selfUseRate",
+}
 
 
 def _drop_derived(obj):
@@ -1233,9 +1244,32 @@ def _drop_derived(obj):
     plant_info is cached in WEB_PLANT_DATA and reused between polls, so values
     filled in only "when missing" would otherwise stick forever.
     """
-    if isinstance(obj, dict):
-        for key in obj.pop(_DERIVED_KEY, []):
-            obj.pop(key, None)
+    if not isinstance(obj, dict):
+        return
+    derived = obj.pop(_DERIVED_KEY, None)
+    if not isinstance(derived, list):
+        return
+    for key in derived:
+        obj.pop(key, None)
+
+
+def _drop_cached_derived(plant_info):
+    """Drop derived fields before this poll's API data is merged.
+
+    Must run before plant.update / device.update. A later drop deletes a value
+    the API sent this poll when that key was derived on the previous poll.
+    """
+    if not isinstance(plant_info, dict):
+        return
+    for plant in plant_info.get("plantList") or []:
+        if not isinstance(plant, dict):
+            continue
+        _drop_derived(plant)
+        for device in plant.get("devices") or []:
+            if not isinstance(device, dict):
+                continue
+            _drop_derived(device)
+            _drop_derived(device.get("deviceStatisticsData"))
 
 
 def _set_derived(obj, key, value):
@@ -1249,10 +1283,6 @@ def _set_derived(obj, key, value):
 def _compat_equivalent_hours(plant_info):
     """Derive v1 today/total equivalent hours (kWh / kWp) when v2 omits them."""
     for plant in plant_info.get("plantList") or []:
-        _drop_derived(plant)
-        for device in plant.get("devices") or []:
-            _drop_derived(device)
-            _drop_derived(device.get("deviceStatisticsData"))
         capacity = _float_or_none(
             _raw_value(
                 plant.get("systemPower"),
@@ -1415,8 +1445,15 @@ def _compat_dashboard_fields(plant_info):
                     continue
                 existing = stats.get(key)
                 if existing in (None, "", 0, 0.0):
-                    _set_derived(stats, key, value)
-                    _set_derived(preferred, key, value)
+                    # Live telemetry (power, SoC, direction) is not derived.
+                    # Remembering those keys would drop a fresh API value on a
+                    # device dict that listForWeb reused.
+                    if key in _DERIVED_FIELDS:
+                        _set_derived(stats, key, value)
+                        _set_derived(preferred, key, value)
+                    else:
+                        stats[key] = value
+                        preferred[key] = value
                 else:
                     stats.setdefault(key, value)
                     preferred.setdefault(key, value)
