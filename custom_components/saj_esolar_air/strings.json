@@ -5,7 +5,13 @@
         "data": {
           "username": "[%key:common::config_flow::data::username%]",
           "password": "[%key:common::config_flow::data::password%]",
-          "region": "Please select nodes - Please select the region corresponding to your business scope. The system will access the data and services specific to the selected region. Due to different laws and regulations, data may not be shared between regions. Please choose carefully."
+          "region": "Please select nodes - Please select the region corresponding to your business scope. The system will access the data and services specific to the selected region. Due to different laws and regulations, data may not be shared between regions. Please choose carefully.",
+          "portal_url": "Portal URL",
+          "plant_uid": "Plant UID"
+        },
+        "data_description": {
+          "portal_url": "Optional. Leave empty to use the region portal. For a white-label Elekeeper site, enter its https address, for example https://portal.example.com.",
+          "plant_uid": "Optional. Leave empty to pick the plant from your account. The number shown in the portal is the plant number, not this UID. The UID is the UUID in the inverter detail address. Use it when the plant list is empty."
         },
         "description": "Please enter the username and password for your SAJ eSolar account",
         "title": "SAJ eSolar"
@@ -21,7 +27,28 @@
         "data": {
           "username": "[%key:common::config_flow::data::username%]",
           "password": "[%key:common::config_flow::data::password%]",
-          "region": "[%key::component::saj_esolar_air::config::step::user::data::region%]"
+          "region": "[%key::component::saj_esolar_air::config::step::user::data::region%]",
+          "portal_url": "[%key::component::saj_esolar_air::config::step::user::data::portal_url%]",
+          "plant_uid": "[%key::component::saj_esolar_air::config::step::user::data::plant_uid%]"
+        },
+        "data_description": {
+          "portal_url": "[%key::component::saj_esolar_air::config::step::user::data_description::portal_url%]",
+          "plant_uid": "[%key::component::saj_esolar_air::config::step::user::data_description::plant_uid%]"
+        },
+        "description": "[%key::component::saj_esolar_air::config::step::user::description%]",
+        "title": "[%key::component::saj_esolar_air::config::step::user::title%]"
+      },
+      "reauth": {
+        "data": {
+          "username": "[%key:common::config_flow::data::username%]",
+          "password": "[%key:common::config_flow::data::password%]",
+          "region": "[%key::component::saj_esolar_air::config::step::user::data::region%]",
+          "portal_url": "[%key::component::saj_esolar_air::config::step::user::data::portal_url%]",
+          "plant_uid": "[%key::component::saj_esolar_air::config::step::user::data::plant_uid%]"
+        },
+        "data_description": {
+          "portal_url": "[%key::component::saj_esolar_air::config::step::user::data_description::portal_url%]",
+          "plant_uid": "[%key::component::saj_esolar_air::config::step::user::data_description::plant_uid%]"
         },
         "description": "[%key::component::saj_esolar_air::config::step::user::description%]",
         "title": "[%key::component::saj_esolar_air::config::step::user::title%]"
@@ -38,7 +65,10 @@
       "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
       "invalid_auth": "[%key:common::config_flow::error::invalid_auth%]",
       "unknown": "[%key:common::config_flow::error::unknown%]",
-      "no_sites": "No monitored sites selected"
+      "no_sites": "No monitored sites selected",
+      "invalid_portal": "Portal URL must be an https address without a path, for example https://portal.example.com",
+      "plant_not_found": "That plant UID was not found. The number shown in the portal is the plant number, not the UID. Copy the UID from the inverter detail address.",
+      "no_plants": "The account returned no plants. For a white-label portal, set the portal URL. If the plant list is empty, enter the plant UID."
     },
     "abort": {
       "already_configured": "[%key:common::config_flow::abort::already_configured_device%]",

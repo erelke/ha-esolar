@@ -18,6 +18,8 @@ from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig
 from .const import (
     CONF_INVERTER_SENSORS,
     CONF_MONITORED_SITES,
+    CONF_PLANT_UID,
+    CONF_PORTAL_URL,
     CONF_PV_GRID_DATA,
     DOMAIN,
     CONF_PLANT_UPDATE_INTERVAL,
@@ -28,32 +30,79 @@ from .const import (
     CONF_REGION_CN
 )
 from .esolar import (
+    NoPlantsError,
+    PlantNotFoundError,
+    PortalUrlError,
     clear_user_tokens,
     esolar_web_authenticate,
+    normalize_portal_origin,
     SessionAuthError,
     web_get_plant,
+    web_get_plant_by_uid,
 )
 
 CONF_TITLE = "SAJ eSolar"
 
 _LOGGER = logging.getLogger(__name__)
 
-STEP_USER_DATA_SCHEMA = vol.Schema(
-    {
-        vol.Required(CONF_REGION, default=CONF_REGION_EU): SelectSelector(
-            SelectSelectorConfig(
-                options=[
-                    CONF_REGION_EU,
-                    CONF_REGION_IN,
-                    CONF_REGION_CN
-                ],
-                translation_key=CONF_REGION
-            )
-        ),
-        vol.Required(CONF_USERNAME): str,
-        vol.Required(CONF_PASSWORD): str,
+def _user_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
+    """Login form. Portal URL and plant UID are optional and empty by default."""
+    defaults = defaults or {}
+    username = defaults.get(CONF_USERNAME)
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_REGION, default=defaults.get(CONF_REGION, CONF_REGION_EU)
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=[CONF_REGION_EU, CONF_REGION_IN, CONF_REGION_CN],
+                    translation_key=CONF_REGION,
+                )
+            ),
+            vol.Required(
+                CONF_USERNAME,
+                description={"suggested_value": username} if username else {},
+            ): str,
+            vol.Required(CONF_PASSWORD): str,
+            vol.Optional(
+                CONF_PORTAL_URL,
+                description={
+                    "suggested_value": defaults.get(CONF_PORTAL_URL) or ""
+                },
+            ): str,
+            vol.Optional(
+                CONF_PLANT_UID,
+                description={"suggested_value": defaults.get(CONF_PLANT_UID) or ""},
+            ): str,
+        }
+    )
+
+
+def _config_data(user_input: dict[str, Any]) -> dict[str, Any]:
+    """Keep only connection fields, dropping an empty portal URL or plant UID."""
+    data = {
+        CONF_REGION: user_input[CONF_REGION],
+        CONF_USERNAME: user_input[CONF_USERNAME],
+        CONF_PASSWORD: user_input[CONF_PASSWORD],
     }
-)
+    portal = normalize_portal_origin(user_input.get(CONF_PORTAL_URL))
+    if portal:
+        data[CONF_PORTAL_URL] = portal
+    plant_uid = str(user_input.get(CONF_PLANT_UID) or "").strip()
+    if plant_uid:
+        data[CONF_PLANT_UID] = plant_uid
+    return data
+
+
+def _merge_config(existing: dict[str, Any], user_input: dict[str, Any]) -> dict[str, Any]:
+    """Apply the form onto an existing entry, including cleared optional fields."""
+    cleaned = _config_data(user_input)
+    data = {**existing, **cleaned}
+    if CONF_PORTAL_URL not in cleaned:
+        data.pop(CONF_PORTAL_URL, None)
+    if CONF_PLANT_UID not in cleaned:
+        data.pop(CONF_PLANT_UID, None)
+    return data
 
 class ESolarHub:
     """SAJ eSolar configuration validations."""
@@ -62,8 +111,15 @@ class ESolarHub:
         """Initialize."""
         self.plant_list: dict[str, Any] = {}
 
-    def auth_and_get_solar_plants(self, region: str, username: str, password: str) -> bool:
-        """Download and list available inverters."""
+    def auth_and_get_solar_plants(
+        self,
+        region: str,
+        username: str,
+        password: str,
+        portal_url: str | None = None,
+        plant_uid: str | None = None,
+    ) -> bool:
+        """Download and list available plants, or the one fixed UID."""
         try:
             for attempt in range(2):
                 try:
@@ -74,9 +130,18 @@ class ESolarHub:
                         username,
                         password,
                         force_login=attempt > 0,
+                        portal_url=portal_url,
                     )
-                    self.plant_list = web_get_plant(region, session).get("plantList")
-                    return bool(self.plant_list)
+                    if plant_uid:
+                        plants = web_get_plant_by_uid(
+                            region, session, plant_uid
+                        ).get("plantList")
+                    else:
+                        plants = web_get_plant(region, session).get("plantList")
+                    self.plant_list = plants or []
+                    if not self.plant_list:
+                        raise NoPlantsError("No accessible plants configured")
+                    return True
                 except SessionAuthError:
                     if attempt == 0:
                         _LOGGER.warning(
@@ -85,6 +150,8 @@ class ESolarHub:
                         )
                         continue
                     return False
+        except (PortalUrlError, PlantNotFoundError, NoPlantsError):
+            raise
         except requests.exceptions.HTTPError:
             _LOGGER.error("Login: HTTPError")
             return False
@@ -111,10 +178,27 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
         hub.auth_and_get_solar_plants,
         data[CONF_REGION],
         data[CONF_USERNAME],
-        data[CONF_PASSWORD]
+        data[CONF_PASSWORD],
+        data.get(CONF_PORTAL_URL),
+        data.get(CONF_PLANT_UID),
     ):
         raise InvalidAuth
     return {"plant_list": hub.plant_list}
+
+
+def _flow_error(err: Exception) -> str:
+    """Map a setup failure to a config-flow error key."""
+    if isinstance(err, PortalUrlError):
+        return "invalid_portal"
+    if isinstance(err, PlantNotFoundError):
+        return "plant_not_found"
+    if isinstance(err, NoPlantsError):
+        return "no_plants"
+    if isinstance(err, CannotConnect):
+        return "cannot_connect"
+    if isinstance(err, InvalidAuth):
+        return "invalid_auth"
+    return "unknown"
 
 class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for eSolar."""
@@ -132,52 +216,32 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Handle reauthentication after the API rejects the stored session."""
         reauth_entry = self._get_reauth_entry()
         errors: dict[str, str] = {}
-        reauth_schema = vol.Schema(
-            {
-                vol.Required(
-                    CONF_REGION, default=reauth_entry.data.get(CONF_REGION, CONF_REGION_EU)
-                ): SelectSelector(
-                    SelectSelectorConfig(
-                        options=[CONF_REGION_EU, CONF_REGION_IN, CONF_REGION_CN],
-                        translation_key=CONF_REGION,
-                    )
-                ),
-                vol.Required(
-                    CONF_USERNAME, default=reauth_entry.data.get(CONF_USERNAME)
-                ): str,
-                vol.Required(CONF_PASSWORD): str,
-            }
-        )
 
         if user_input is None:
             return self.async_show_form(
                 step_id="reauth",
-                data_schema=reauth_schema,
+                data_schema=_user_schema(reauth_entry.data),
             )
 
         try:
-            await validate_input(self.hass, user_input)
-        except CannotConnect:
-            errors["base"] = "cannot_connect"
-        except InvalidAuth:
-            errors["base"] = "invalid_auth"
-        except Exception:  # pylint: disable=broad-except
-            _LOGGER.exception("Unexpected exception during reauth")
-            errors["base"] = "unknown"
+            data = _merge_config(dict(reauth_entry.data), user_input)
+            await validate_input(self.hass, data)
+        except Exception as err:  # pylint: disable=broad-except
+            if not isinstance(
+                err, (PortalUrlError, PlantNotFoundError, NoPlantsError, CannotConnect, InvalidAuth)
+            ):
+                _LOGGER.exception("Unexpected exception during reauth")
+            errors["base"] = _flow_error(err)
         else:
             clear_user_tokens(user_input[CONF_USERNAME], user_input[CONF_PASSWORD])
             return self.async_update_reload_and_abort(
                 reauth_entry,
-                data={
-                    CONF_REGION: user_input[CONF_REGION],
-                    CONF_USERNAME: user_input[CONF_USERNAME],
-                    CONF_PASSWORD: user_input[CONF_PASSWORD],
-                },
+                data=data,
             )
 
         return self.async_show_form(
             step_id="reauth",
-            data_schema=reauth_schema,
+            data_schema=_user_schema(user_input),
             errors=errors,
         )
 
@@ -186,21 +250,18 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> FlowResult:
         """Handle the initial step. Username and password."""
         if user_input is None:
-            return self.async_show_form(
-                step_id="user", data_schema=STEP_USER_DATA_SCHEMA
-            )
+            return self.async_show_form(step_id="user", data_schema=_user_schema())
 
         errors = {}
-        self.data = user_input
         try:
+            self.data = _config_data(user_input)
             info = await validate_input(self.hass, self.data)
-        except CannotConnect:
-            errors["base"] = "cannot_connect"
-        except InvalidAuth:
-            errors["base"] = "invalid_auth"
-        except Exception:  # pylint: disable=broad-except
-            _LOGGER.exception("Unexpected exception")
-            errors["base"] = "unknown"
+        except Exception as err:  # pylint: disable=broad-except
+            if not isinstance(
+                err, (PortalUrlError, PlantNotFoundError, NoPlantsError, CannotConnect, InvalidAuth)
+            ):
+                _LOGGER.exception("Unexpected exception")
+            errors["base"] = _flow_error(err)
         else:
             self.sites = [site["plantName"] for site in info["plant_list"]]
             if len(self.sites) == 1:
@@ -220,7 +281,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return await self.async_step_sites()
 
         return self.async_show_form(
-            step_id="user", data_schema=STEP_USER_DATA_SCHEMA, errors=errors
+            step_id="user", data_schema=_user_schema(user_input), errors=errors
         )
 
     async def async_step_sites(
@@ -293,22 +354,22 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> FlowResult:
         """Handle reconfiguration step."""
         errors = {}
+        entry = self._get_reconfigure_entry()
 
         if user_input is None:
             return self.async_show_form(
-                step_id="reconfigure", data_schema=STEP_USER_DATA_SCHEMA
+                step_id="reconfigure", data_schema=_user_schema(entry.data)
             )
 
-        self.data = user_input
         try:
+            self.data = _merge_config(dict(entry.data), user_input)
             info = await validate_input(self.hass, self.data)
-        except CannotConnect:
-            errors["base"] = "cannot_connect"
-        except InvalidAuth:
-            errors["base"] = "invalid_auth"
-        except Exception:
-            _LOGGER.exception("Unexpected exception")
-            errors["base"] = "unknown"
+        except Exception as err:  # pylint: disable=broad-except
+            if not isinstance(
+                err, (PortalUrlError, PlantNotFoundError, NoPlantsError, CannotConnect, InvalidAuth)
+            ):
+                _LOGGER.exception("Unexpected exception")
+            errors["base"] = _flow_error(err)
         else:
             self.sites = [site["plantName"] for site in info["plant_list"]]
             if len(self.sites) == 1:
@@ -326,7 +387,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return await self.async_step_reconfigure_sites()
 
         return self.async_show_form(
-            step_id="reconfigure", data_schema=STEP_USER_DATA_SCHEMA, errors=errors
+            step_id="reconfigure",
+            data_schema=_user_schema(user_input),
+            errors=errors,
         )
 
     @staticmethod

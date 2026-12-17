@@ -5,7 +5,13 @@
         "data": {
           "username": "Username",
           "password": "Password",
-          "region": "Please select the region where your solar energy system is located."
+          "region": "Please select the region where your solar energy system is located.",
+          "portal_url": "Portal URL",
+          "plant_uid": "Plant UID"
+        },
+        "data_description": {
+          "portal_url": "Optional. Leave empty to use the region portal. For a white-label Elekeeper site, enter its https address, for example https://portal.example.com.",
+          "plant_uid": "Optional. Leave empty to pick the plant from your account. The number shown in the portal is the plant number, not this UID. The UID is the UUID in the inverter detail address. Use it when the plant list is empty."
         },
         "description": "Please enter the username and password for your SAJ eSolar account",
         "title": "SAJ eSolar"
@@ -21,7 +27,28 @@
         "data": {
           "username": "Username",
           "password": "Password",
-          "region": "Please select the region where your solar energy system is located."
+          "region": "Please select the region where your solar energy system is located.",
+          "portal_url": "Portal URL",
+          "plant_uid": "Plant UID"
+        },
+        "data_description": {
+          "portal_url": "Optional. Leave empty to use the region portal. For a white-label Elekeeper site, enter its https address, for example https://portal.example.com.",
+          "plant_uid": "Optional. Leave empty to pick the plant from your account. The number shown in the portal is the plant number, not this UID. The UID is the UUID in the inverter detail address. Use it when the plant list is empty."
+        },
+        "description": "Please enter the username and password for your SAJ eSolar account",
+        "title": "SAJ eSolar"
+      },
+      "reauth": {
+        "data": {
+          "username": "Username",
+          "password": "Password",
+          "region": "Please select the region where your solar energy system is located.",
+          "portal_url": "Portal URL",
+          "plant_uid": "Plant UID"
+        },
+        "data_description": {
+          "portal_url": "Optional. Leave empty to use the region portal. For a white-label Elekeeper site, enter its https address, for example https://portal.example.com.",
+          "plant_uid": "Optional. Leave empty to pick the plant from your account. The number shown in the portal is the plant number, not this UID. The UID is the UUID in the inverter detail address. Use it when the plant list is empty."
         },
         "description": "Please enter the username and password for your SAJ eSolar account",
         "title": "SAJ eSolar"
@@ -38,7 +65,10 @@
       "cannot_connect": "Cannot connect",
       "invalid_auth": "Invalid authentication",
       "unknown": "Unknown error",
-      "no_sites": "No monitored sites selected"
+      "no_sites": "No monitored sites selected",
+      "invalid_portal": "Portal URL must be an https address without a path, for example https://portal.example.com",
+      "plant_not_found": "That plant UID was not found. The number shown in the portal is the plant number, not the UID. Copy the UID from the inverter detail address.",
+      "no_plants": "The account returned no plants. For a white-label portal, set the portal URL. If the plant list is empty, enter the plant UID."
     },
     "abort": {
       "already_configured": "Already configured",

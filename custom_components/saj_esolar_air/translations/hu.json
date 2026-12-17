@@ -5,7 +5,13 @@
         "data": {
           "username": "Felhasználónév",
           "password": "Jeszó",
-          "region": "Kérlek, válaszd ki a régiót, amelyben a napelemes rendszered található."
+          "region": "Kérlek, válaszd ki a régiót, amelyben a napelemes rendszered található.",
+          "portal_url": "Portálcím",
+          "plant_uid": "Telep UID"
+        },
+        "data_description": {
+          "portal_url": "Nem kötelező. Hagyd üresen, ha a régió portálját használod. White-label Elekeeper oldalhoz írd be a https címet, például https://portal.example.com.",
+          "plant_uid": "Nem kötelező. Hagyd üresen, ha a fiók teleplistájából választasz. A portálon látható szám a telep száma, nem ez az UID. Az UID a UUID az inverter részletes oldalának címében. Akkor kell, ha a teleplista üres."
         },
         "description": "Kérlek add meg a SAJ eSolar felhasználóneved és jelszavad!",
         "title": "SAJ eSolar"
@@ -21,7 +27,28 @@
         "data": {
           "username": "Felhasználónév",
           "password": "Jeszó",
-          "region": "Kérlek, válaszd ki a régiót, amelyben a napelemes rendszered található."
+          "region": "Kérlek, válaszd ki a régiót, amelyben a napelemes rendszered található.",
+          "portal_url": "Portálcím",
+          "plant_uid": "Telep UID"
+        },
+        "data_description": {
+          "portal_url": "Nem kötelező. Hagyd üresen, ha a régió portálját használod. White-label Elekeeper oldalhoz írd be a https címet, például https://portal.example.com.",
+          "plant_uid": "Nem kötelező. Hagyd üresen, ha a fiók teleplistájából választasz. A portálon látható szám a telep száma, nem ez az UID. Az UID a UUID az inverter részletes oldalának címében. Akkor kell, ha a teleplista üres."
+        },
+        "description": "Kérlek add meg a SAJ eSolar felhasználóneved és jelszavad!",
+        "title": "SAJ eSolar"
+      },
+      "reauth": {
+        "data": {
+          "username": "Felhasználónév",
+          "password": "Jelszó",
+          "region": "Kérlek, válaszd ki a régiót, amelyben a napelemes rendszered található.",
+          "portal_url": "Portálcím",
+          "plant_uid": "Telep UID"
+        },
+        "data_description": {
+          "portal_url": "Nem kötelező. Hagyd üresen, ha a régió portálját használod. White-label Elekeeper oldalhoz írd be a https címet, például https://portal.example.com.",
+          "plant_uid": "Nem kötelező. Hagyd üresen, ha a fiók teleplistájából választasz. A portálon látható szám a telep száma, nem ez az UID. Az UID a UUID az inverter részletes oldalának címében. Akkor kell, ha a teleplista üres."
         },
         "description": "Kérlek add meg a SAJ eSolar felhasználóneved és jelszavad!",
         "title": "SAJ eSolar"
@@ -38,7 +65,10 @@
       "cannot_connect": "Nem sikerült kapcsolódni",
       "invalid_auth": "Nem megfelelő azonosítók",
       "unknown": "Ismeretlen hiba",
-      "no_sites": "Nincs kiválasztott rendszer"
+      "no_sites": "Nincs kiválasztott rendszer",
+      "invalid_portal": "A portálcím https kezdetű cím legyen, útvonal nélkül, például https://portal.example.com",
+      "plant_not_found": "Ez a telep-UID nem található. A portálon látható szám a telep száma, nem az UID. Az UID-t az inverter részletes oldalának címéből lehet kimásolni.",
+      "no_plants": "A fiók nem adott vissza napelemtelepet. White-label portálnál add meg a portálcímet. Ha a lista üres, add meg a telep UID-ját."
     },
     "abort": {
       "already_configured": "Már beállítva",

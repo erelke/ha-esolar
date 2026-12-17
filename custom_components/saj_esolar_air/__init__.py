@@ -14,8 +14,17 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .const import CONF_MONITORED_SITES, CONF_PV_GRID_DATA, CONF_UPDATE_INTERVAL, DOMAIN, CONF_PLANT_UPDATE_INTERVAL, UNAVAILABLE_PLANTS
-from .esolar import get_esolar_data
+from .const import (
+    CONF_MONITORED_SITES,
+    CONF_PLANT_UID,
+    CONF_PORTAL_URL,
+    CONF_PV_GRID_DATA,
+    CONF_UPDATE_INTERVAL,
+    DOMAIN,
+    CONF_PLANT_UPDATE_INTERVAL,
+    UNAVAILABLE_PLANTS,
+)
+from .esolar import NoPlantsError, PlantNotFoundError, PortalUrlError, get_esolar_data
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -184,6 +193,8 @@ def get_data(
     region = config.get(CONF_REGION)
     plants = options.get(CONF_MONITORED_SITES)
     use_pv_grid_attributes = options.get(CONF_PV_GRID_DATA)
+    portal_url = config.get(CONF_PORTAL_URL)
+    plant_uid = config.get(CONF_PLANT_UID)
 
     try:
         _LOGGER.debug(
@@ -192,8 +203,20 @@ def get_data(
             plants,
             use_pv_grid_attributes,
         )
-        plant_info = get_esolar_data(region, username, password, plants, use_pv_grid_attributes)
+        plant_info = get_esolar_data(
+            region,
+            username,
+            password,
+            plants,
+            use_pv_grid_attributes,
+            portal_url=portal_url,
+            plant_uid=plant_uid,
+        )
 
+    except PortalUrlError as err:
+        raise UnknownError(str(err)) from err
+    except (PlantNotFoundError, NoPlantsError) as err:
+        raise PlantUnavailable(str(err)) from err
     except requests.exceptions.HTTPError as errh:
         raise requests.exceptions.HTTPError(errh)
     except requests.exceptions.ConnectionError as errc:

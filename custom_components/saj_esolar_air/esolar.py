@@ -7,6 +7,7 @@ import hashlib
 import os
 import re
 import uuid
+import urllib.parse
 import requests
 from dateutil.relativedelta import relativedelta
 from .elekeeper import calc_signature, encrypt, generatkey, is_today, prepare_data_for_query
@@ -45,6 +46,18 @@ class SessionAuthError(Exception):
     """Raised when the SAJ API rejects the current session or token."""
 
 
+class PortalUrlError(ValueError):
+    """Raised when a custom portal URL is not an https origin."""
+
+
+class PlantNotFoundError(ValueError):
+    """Raised when a fixed plant UID does not resolve to a plant."""
+
+
+class NoPlantsError(ValueError):
+    """Raised when the account plant list is empty."""
+
+
 BASIC_TEST = False
 VERBOSE_DEBUG = False
 
@@ -55,8 +68,47 @@ if BASIC_TEST:
     )
 
 
-def portal_origin(region):
-    """Return the Elekeeper portal origin for the region."""
+def normalize_portal_origin(portal_url):
+    """Return an https origin, or None when the custom portal is unset.
+
+    A path, query, fragment or embedded user is rejected so the integration
+    only talks to the site the user named, not to a URL that redirects elsewhere.
+    """
+    if portal_url is None:
+        return None
+    text = str(portal_url).strip()
+    if not text:
+        return None
+    parsed = urllib.parse.urlsplit(text)
+    if parsed.scheme.lower() != "https" or not parsed.netloc:
+        raise PortalUrlError(
+            "Portal URL must be an https origin, for example https://portal.example.com"
+        )
+    if parsed.username or parsed.password:
+        raise PortalUrlError("Portal URL must not include a username or password")
+    if parsed.path not in ("", "/") or parsed.query or parsed.fragment:
+        raise PortalUrlError(
+            "Portal URL must be the site origin, without a path or query"
+        )
+    host = parsed.hostname
+    if not host:
+        raise PortalUrlError("Portal URL is missing a host")
+    if ":" in host:
+        host = f"[{host}]"
+    try:
+        port = parsed.port
+    except ValueError as err:
+        raise PortalUrlError("Portal URL has an invalid port") from err
+    if port and port != 443:
+        host = f"{host}:{port}"
+    return f"https://{host}"
+
+
+def portal_origin(region, portal_url=None):
+    """Return the Elekeeper portal origin for the region or a custom portal."""
+    custom = normalize_portal_origin(portal_url)
+    if custom:
+        return custom
     if region == "eu":
         return "https://eop.saj-electric.com"
     elif region == "in":
@@ -67,14 +119,22 @@ def portal_origin(region):
         raise ValueError("Region not set. Please run Configure again")
 
 
-def base_url(region):
+def _request_origin(region, session=None):
+    """Origin for this session, falling back to the regional portal."""
+    origin = getattr(session, "esolar_origin", None) if session is not None else None
+    if origin:
+        return origin
+    return portal_origin(region)
+
+
+def base_url(region, session=None):
     """SAJ eSolar Helper Function - Returns the v1 API base URL for the region."""
-    return portal_origin(region) + "/dev-api/api/v1"
+    return _request_origin(region, session) + "/dev-api/api/v1"
 
 
-def base_url_v2(region):
+def base_url_v2(region, session=None):
     """Return the SAJ Elekeeper v2 API base URL for the region."""
-    return portal_origin(region) + "/dev-api/api/v2"
+    return _request_origin(region, session) + "/dev-api/api/v2"
 
 def dump(region, username, password):
     """ dumps the data for the region, username and password. Called from the CLI. """
@@ -84,7 +144,16 @@ def dump(region, username, password):
         json.dump(plant_info, json_file, indent=4)
     return
 
-def get_esolar_data(region, username, password, plant_list=None, use_pv_grid_attributes=True):
+def get_esolar_data(
+    region,
+    username,
+    password,
+    plant_list=None,
+    use_pv_grid_attributes=True,
+    *,
+    portal_url=None,
+    plant_uid=None,
+):
     """SAJ eSolar Data Update."""
     if BASIC_TEST:
         return get_esolar_data_static_file("saj_esolar_air_dusnake_2", plant_list)
@@ -100,6 +169,8 @@ def get_esolar_data(region, username, password, plant_list=None, use_pv_grid_att
                 plant_list,
                 use_pv_grid_attributes,
                 force_login=force_login,
+                portal_url=portal_url,
+                plant_uid=plant_uid,
             )
         except SessionAuthError as err:
             last_auth_error = err
@@ -134,30 +205,47 @@ def _fetch_esolar_data(
     use_pv_grid_attributes=True,
     *,
     force_login: bool = False,
+    portal_url=None,
+    plant_uid=None,
 ):
     """Fetch SAJ plant data using the current or freshly obtained session."""
     global WEB_PLANT_DATA
 
+    custom_origin = normalize_portal_origin(portal_url)
+    fixed_uid = str(plant_uid).strip() if plant_uid else None
+
     try:
         session = esolar_web_authenticate(
-            region, username, password, force_login=force_login
+            region,
+            username,
+            password,
+            force_login=force_login,
+            portal_url=custom_origin,
         )
         plant_info = None
+        cached = None
         if (
             not force_login
             and WEB_PLANT_DATA is not None
             and username in WEB_PLANT_DATA
             and WEB_PLANT_DATA[username] is not None
-            and "plant_list" in WEB_PLANT_DATA[username]
-            and "plant_info" in WEB_PLANT_DATA[username]
-            and WEB_PLANT_DATA[username]["plant_list"] == plant_list
-            and WEB_PLANT_DATA[username]["plant_info"] is not None
         ):
-            plant_info = WEB_PLANT_DATA[username]["plant_info"]
+            cached = WEB_PLANT_DATA[username]
+        if (
+            cached is not None
+            and cached.get("plant_list") == plant_list
+            and cached.get("plant_info") is not None
+            and cached.get("portal_origin") == custom_origin
+            and cached.get("plant_uid") == fixed_uid
+        ):
+            plant_info = cached["plant_info"]
 
         if plant_info is None:
             _LOGGER.debug("We don't have all plant_info, requesting")
-            plant_info = web_get_plant(region, session, plant_list)
+            if fixed_uid:
+                plant_info = web_get_plant_by_uid(region, session, fixed_uid)
+            else:
+                plant_info = web_get_plant(region, session, plant_list)
             unavailable = plant_info.get(UNAVAILABLE_PLANTS) or []
             if unavailable:
                 _LOGGER.warning(
@@ -166,12 +254,17 @@ def _fetch_esolar_data(
                     ", ".join(unavailable),
                 )
             if not plant_info.get("plantList"):
-                raise ValueError(
+                raise NoPlantsError(
                     "No accessible plants configured: "
                     + ", ".join(unavailable or plant_list or [])
                 )
             WEB_PLANT_DATA = {
-                username: {"plant_list": plant_list, "plant_info": plant_info}
+                username: {
+                    "plant_list": plant_list,
+                    "plant_info": plant_info,
+                    "portal_origin": custom_origin,
+                    "plant_uid": fixed_uid,
+                }
             }
         else:
             _LOGGER.debug(
@@ -256,10 +349,11 @@ def _v2_common_fields():
     }
 
 
-def _prepare_web_session(region):
+def _prepare_web_session(region, portal_url=None):
     """Create a requests session with Elekeeper frontend-like headers."""
     session = requests.Session()
-    origin = portal_origin(region)
+    origin = portal_origin(region, portal_url)
+    session.esolar_origin = origin
     common = _v2_common_fields()
     session.headers.update(
         {
@@ -300,7 +394,7 @@ def _post_v2(session, region, path, payload):
     """POST JSON to a SAJ v2 endpoint using Elekeeper frontend headers."""
     common = _v2_common_fields()
     return session.post(
-        base_url_v2(region) + path,
+        base_url_v2(region, session) + path,
         json=payload | common,
         headers=_v2_request_headers(common),
         timeout=WEB_TIMEOUT,
@@ -497,13 +591,15 @@ def _perform_login(region, session, username, password):
     return _session_from_token_answer(session, username, password, answer)
 
 
-def esolar_web_authenticate(region, username, password, force_login=False):
+def esolar_web_authenticate(
+    region, username, password, force_login=False, portal_url=None
+):
     """Authenticate the user to the SAJ's WEB Portal."""
     if BASIC_TEST:
         return True
 
     try:
-        session = _prepare_web_session(region)
+        session = _prepare_web_session(region, portal_url)
         stored_data = read_user_data(username, password)
 
         if (
@@ -682,6 +778,50 @@ def web_get_plant(region, session, requested_plant_list=None):
         return result
 
     return {"plantList": plants}
+
+
+def _plant_list_from_detail(detail, plant_uid):
+    """Wrap one getOnePlantInfoV2 payload in the plantList shape."""
+    if not isinstance(detail, dict):
+        raise PlantNotFoundError(
+            "Plant UID was not found. The number shown in the portal is the "
+            "plant number, not the UID."
+        )
+    plant = dict(detail)
+    if not plant.get("plantUid"):
+        plant["plantUid"] = plant_uid
+    name = plant.get("plantName") or plant.get("plantNo")
+    if not name:
+        raise PlantNotFoundError(
+            "Plant UID was not found. The number shown in the portal is the "
+            "plant number, not the UID."
+        )
+    plant["plantName"] = name
+    return {"plantList": [plant]}
+
+
+def web_get_plant_by_uid(region, session, plant_uid):
+    """Load one plant by UID when the end-user plant list is empty."""
+    uid = str(plant_uid or "").strip()
+    if not uid:
+        raise PlantNotFoundError("Plant UID is empty")
+    if session is None:
+        raise ValueError("Missing session identifier trying to obtain plants")
+
+    response = _post_v2(
+        session,
+        region,
+        "/monitor/plant/getOnePlantInfoV2",
+        {"plantUid": uid},
+    )
+    response.raise_for_status()
+    detail = _parse_api_data(
+        response.json(),
+        f"getOnePlantInfoV2 for {uid}",
+        required=False,
+        auth_critical=True,
+    )
+    return _plant_list_from_detail(detail, uid)
 
 
 def web_get_plant_details(region, session, plant_info):
@@ -2009,7 +2149,7 @@ def web_get_device_raw_data(region, session, plant_info):
                 signed = calc_signature(data)
 
                 response = session.post(
-                    base_url(region) + "/monitor/deviceData/findRawdataPageList",
+                    base_url(region, session) + "/monitor/deviceData/findRawdataPageList",
                     data = payload | signed,
                     timeout=WEB_TIMEOUT
                 )
@@ -2259,7 +2399,7 @@ def web_get_sec_statistics(region, session, plant_info):
                 signed = calc_signature(data)
 
                 response = session.get(
-                    base_url(region) + "/monitor/sec/plantSECModuleList",
+                    base_url(region, session) + "/monitor/sec/plantSECModuleList",
                     params=signed,
                     timeout=WEB_TIMEOUT
                 )
@@ -2327,7 +2467,7 @@ def web_get_batteries_data(region, session, plant_info):
 
             signed = calc_signature(data)
             response = session.get(
-                base_url(region) + "/monitor/battery/getBatteryList",
+                base_url(region, session) + "/monitor/battery/getBatteryList",
                 params=signed,
                 timeout=WEB_TIMEOUT,
             )
@@ -2383,7 +2523,7 @@ def web_get_device_battery_data(region, session, plant_info):
                 signed = calc_signature(data)
 
                 response = session.get(
-                    base_url(region) + "/monitor/battery/getOneDeviceBatteryInfo",  #typo from SAJ
+                    base_url(region, session) + "/monitor/battery/getOneDeviceBatteryInfo",  #typo from SAJ
                     params = signed,
                     timeout=WEB_TIMEOUT
                 )
@@ -2441,7 +2581,7 @@ def web_get_ems_list(region, session, plant_info):
             signed = calc_signature(data)
 
             response = session.get(
-                base_url(region) + "/monitor/plant/ems/getEmsListByPlant",
+                base_url(region, session) + "/monitor/plant/ems/getEmsListByPlant",
                 params = signed,
                 timeout=WEB_TIMEOUT
             )
