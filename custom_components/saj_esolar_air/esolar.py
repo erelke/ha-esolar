@@ -11,6 +11,7 @@ import urllib.parse
 import requests
 from dateutil.relativedelta import relativedelta
 from .elekeeper import calc_signature, encrypt, generatkey, is_today, prepare_data_for_query
+from .tls import AiaHTTPAdapter
 from .const import UNAVAILABLE_PLANTS
 
 _LOGGER = logging.getLogger(__name__)
@@ -352,6 +353,9 @@ def _v2_common_fields():
 def _prepare_web_session(region, portal_url=None):
     """Create a requests session with Elekeeper frontend-like headers."""
     session = requests.Session()
+    adapter = AiaHTTPAdapter()
+    adapter.attach(session)
+    session.mount("https://", adapter)
     origin = portal_origin(region, portal_url)
     session.esolar_origin = origin
     common = _v2_common_fields()

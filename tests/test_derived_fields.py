@@ -39,13 +39,33 @@ def _install_import_stubs() -> None:
         sys.modules["dateutil.relativedelta"] = relativedelta_mod
     if "requests" not in sys.modules:
         requests = types.ModuleType("requests")
+
+        class _ConnectionError(Exception):
+            pass
+
+        class _SSLError(_ConnectionError):
+            pass
+
         requests.exceptions = types.SimpleNamespace(
             HTTPError=Exception,
-            ConnectionError=Exception,
+            ConnectionError=_ConnectionError,
+            SSLError=_SSLError,
             Timeout=Exception,
             RequestException=Exception,
         )
+        adapters = types.ModuleType("requests.adapters")
+
+        class _HTTPAdapter:
+            def __init__(self, *args, **kwargs) -> None:
+                pass
+
+            def send(self, *args, **kwargs):
+                raise RuntimeError("stub")
+
+        adapters.HTTPAdapter = _HTTPAdapter
+        requests.adapters = adapters
         sys.modules["requests"] = requests
+        sys.modules["requests.adapters"] = adapters
     if "Crypto" not in sys.modules:
         crypto = types.ModuleType("Crypto")
         cipher = types.ModuleType("Crypto.Cipher")

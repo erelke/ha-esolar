@@ -63,6 +63,7 @@
     },
     "error": {
       "cannot_connect": "Nem sikerült kapcsolódni",
+      "certificate_verify_failed": "A portál tanúsítványát nem sikerült ellenőrizni. A szerver hiányos láncot küldött, és az automatikus kiegészítés sem sikerült.",
       "invalid_auth": "Nem megfelelő azonosítók",
       "unknown": "Ismeretlen hiba",
       "no_sites": "Nincs kiválasztott rendszer",

@@ -63,6 +63,7 @@
     },
     "error": {
       "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
+      "certificate_verify_failed": "Could not verify the portal certificate. The server sent an incomplete certificate chain, and completing it automatically failed.",
       "invalid_auth": "[%key:common::config_flow::error::invalid_auth%]",
       "unknown": "[%key:common::config_flow::error::unknown%]",
       "no_sites": "No monitored sites selected",

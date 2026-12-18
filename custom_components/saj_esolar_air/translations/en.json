@@ -63,6 +63,7 @@
     },
     "error": {
       "cannot_connect": "Cannot connect",
+      "certificate_verify_failed": "Could not verify the portal certificate. The server sent an incomplete certificate chain, and completing it automatically failed.",
       "invalid_auth": "Invalid authentication",
       "unknown": "Unknown error",
       "no_sites": "No monitored sites selected",

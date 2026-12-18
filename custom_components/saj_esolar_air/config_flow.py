@@ -40,6 +40,7 @@ from .esolar import (
     web_get_plant,
     web_get_plant_by_uid,
 )
+from .tls import CertificateChainError
 
 CONF_TITLE = "SAJ eSolar"
 
@@ -155,6 +156,9 @@ class ESolarHub:
         except requests.exceptions.HTTPError:
             _LOGGER.error("Login: HTTPError")
             return False
+        except (CertificateChainError, requests.exceptions.SSLError) as err:
+            _LOGGER.error("Login: certificate verification failed: %s", err)
+            raise CertificateVerifyFailed from err
         except requests.exceptions.ConnectionError:
             _LOGGER.error("Login: ConnectionError")
             return False
@@ -194,6 +198,8 @@ def _flow_error(err: Exception) -> str:
         return "plant_not_found"
     if isinstance(err, NoPlantsError):
         return "no_plants"
+    if isinstance(err, CertificateVerifyFailed):
+        return "certificate_verify_failed"
     if isinstance(err, CannotConnect):
         return "cannot_connect"
     if isinstance(err, InvalidAuth):
@@ -228,7 +234,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             await validate_input(self.hass, data)
         except Exception as err:  # pylint: disable=broad-except
             if not isinstance(
-                err, (PortalUrlError, PlantNotFoundError, NoPlantsError, CannotConnect, InvalidAuth)
+                err, _KNOWN_FLOW_ERRORS
             ):
                 _LOGGER.exception("Unexpected exception during reauth")
             errors["base"] = _flow_error(err)
@@ -258,7 +264,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             info = await validate_input(self.hass, self.data)
         except Exception as err:  # pylint: disable=broad-except
             if not isinstance(
-                err, (PortalUrlError, PlantNotFoundError, NoPlantsError, CannotConnect, InvalidAuth)
+                err, _KNOWN_FLOW_ERRORS
             ):
                 _LOGGER.exception("Unexpected exception")
             errors["base"] = _flow_error(err)
@@ -366,7 +372,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             info = await validate_input(self.hass, self.data)
         except Exception as err:  # pylint: disable=broad-except
             if not isinstance(
-                err, (PortalUrlError, PlantNotFoundError, NoPlantsError, CannotConnect, InvalidAuth)
+                err, _KNOWN_FLOW_ERRORS
             ):
                 _LOGGER.exception("Unexpected exception")
             errors["base"] = _flow_error(err)
@@ -445,9 +451,23 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         )
 
 
+class CertificateVerifyFailed(HomeAssistantError):
+    """The portal TLS chain could not be verified."""
+
+
 class CannotConnect(HomeAssistantError):
     """Error to indicate we cannot connect."""
 
 
 class InvalidAuth(HomeAssistantError):
     """Error to indicate there is invalid auth."""
+
+
+_KNOWN_FLOW_ERRORS = (
+    PortalUrlError,
+    PlantNotFoundError,
+    NoPlantsError,
+    CertificateVerifyFailed,
+    CannotConnect,
+    InvalidAuth,
+)
