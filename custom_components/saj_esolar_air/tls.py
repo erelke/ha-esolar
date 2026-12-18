@@ -11,12 +11,14 @@ import socket
 import ssl
 import tempfile
 import urllib.parse
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 
 import certifi
 import requests
 from cryptography import x509
+from cryptography.utils import CryptographyDeprecationWarning
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from requests.adapters import HTTPAdapter
@@ -120,20 +122,60 @@ def _signed_by(subject: x509.Certificate, issuer: x509.Certificate) -> bool:
     return True
 
 
+def _positive_serial(cert: x509.Certificate) -> bool:
+    """False for certificates cryptography will refuse in a future release."""
+    try:
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "ignore",
+                message="Parsed a serial number which wasn't positive.*",
+                category=CryptographyDeprecationWarning,
+            )
+            return cert.serial_number > 0
+    except ValueError:
+        return False
+
+
+def _load_pem_certificates(payload: bytes) -> list[x509.Certificate]:
+    """Load PEM certificates, skipping roots with a non-positive serial."""
+    certificates = []
+    marker = b"-----END CERTIFICATE-----"
+    for chunk in payload.split(marker):
+        if b"-----BEGIN CERTIFICATE-----" not in chunk:
+            continue
+        data = chunk.strip() + b"\n" + marker + b"\n"
+        try:
+            with warnings.catch_warnings():
+                warnings.filterwarnings(
+                    "ignore",
+                    message="Parsed a serial number which wasn't positive.*",
+                    category=CryptographyDeprecationWarning,
+                )
+                loaded = x509.load_pem_x509_certificates(data)
+        except ValueError:
+            continue
+        certificates.extend(cert for cert in loaded if _positive_serial(cert))
+    return certificates
+
+
 def load_certificates(payload: bytes) -> list[x509.Certificate]:
     """Parse one PEM or DER certificate payload."""
     data = payload.strip()
     if not data or len(data) > _MAX_AIA_BYTES:
         return []
     if b"-----BEGIN" in data:
-        try:
-            return list(x509.load_pem_x509_certificates(data))
-        except ValueError:
-            return []
+        return _load_pem_certificates(data)
     try:
-        return [x509.load_der_x509_certificate(data)]
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "ignore",
+                message="Parsed a serial number which wasn't positive.*",
+                category=CryptographyDeprecationWarning,
+            )
+            cert = x509.load_der_x509_certificate(data)
     except ValueError:
         return []
+    return [cert] if _positive_serial(cert) else []
 
 
 def select_trusted_intermediate(
@@ -156,7 +198,7 @@ def _trust_roots() -> list[x509.Certificate]:
     global _TRUST_ROOTS
     if _TRUST_ROOTS is None:
         pem = Path(certifi.where()).read_bytes()
-        _TRUST_ROOTS = list(x509.load_pem_x509_certificates(pem))
+        _TRUST_ROOTS = _load_pem_certificates(pem)
     return _TRUST_ROOTS
 
 

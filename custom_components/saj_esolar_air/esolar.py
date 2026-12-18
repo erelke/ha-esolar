@@ -854,12 +854,169 @@ def web_get_plant_details(region, session, plant_info):
             _merge_plant_payload(plant, detail_data)
 
 
+def _energy_row(stats, data_type):
+    """Return one energyDataList row by its dataType."""
+    if not isinstance(stats, dict):
+        return None
+    for item in stats.get("energyDataList") or []:
+        if isinstance(item, dict) and item.get("dataType") == data_type:
+            return item
+    return None
+
+
+def _statistics_need_sec_fallback(stats):
+    """True when inverter statistics leave buy/load empty and sell copies PV.
+
+    Some white-label plants only report buy, sell and load for the SEC device
+    (snType 2). The inverter query then shows sell equal to PV, or no grid
+    energy at all, while PV itself is present.
+    """
+    pv = _energy_row(stats, "PV_ENERGY")
+    load = _energy_row(stats, "LOAD_ENERGY")
+    trade = _energy_row(stats, "BUY_AND_SELL")
+    pv_total = _float_or_none(None if pv is None else pv.get("energy1Total"))
+    pv_today = _float_or_none(None if pv is None else pv.get("energy1Today"))
+    sell_total = _float_or_none(None if trade is None else trade.get("energy2Total"))
+    sell_today = _float_or_none(None if trade is None else trade.get("energy2Today"))
+    buy_values = (
+        _float_or_none(None if trade is None else trade.get("energy1Total")),
+        _float_or_none(None if trade is None else trade.get("energy1Today")),
+        _float_or_none(None if load is None else load.get("energy1Total")),
+        _float_or_none(None if load is None else load.get("energy1Today")),
+    )
+    if (pv_total in (None, 0)) and (pv_today in (None, 0)):
+        return False
+    if any(value not in (None, 0) for value in buy_values):
+        return False
+
+    def _copies(pv_value, sell_value):
+        return (
+            pv_value not in (None, 0)
+            and sell_value is not None
+            and abs(sell_value - pv_value) <= 0.01
+        )
+
+    sell_empty = sell_total in (None, 0) and sell_today in (None, 0)
+    return sell_empty or _copies(pv_total, sell_total) or _copies(pv_today, sell_today)
+
+
+def _sec_serial_from_capability(payload, inverter_sn):
+    """Return the snType 2 serial from getPlantCapabilityV3, preferring a non-inverter."""
+    if isinstance(payload, dict):
+        items = payload.get("snList") or payload.get("list") or []
+    elif isinstance(payload, list):
+        items = payload
+    else:
+        return None
+    serials = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        try:
+            sn_type = int(item.get("snType"))
+        except (TypeError, ValueError):
+            continue
+        serial = item.get("sn") or item.get("deviceSn")
+        if sn_type == 2 and serial:
+            serials.append(str(serial))
+    for serial in serials:
+        if serial != inverter_sn:
+            return serial
+    return serials[0] if serials else None
+
+
+def _fetch_plant_energy_statistics(region, session, plant, serial, sn_type):
+    """Download getPlantEnergyStatistics for one serial and snType."""
+    response = _post_v2(
+        session,
+        region,
+        "/monitor/plantHome/getPlantEnergyStatistics",
+        {
+            "plantUid": plant["plantUid"],
+            "sn": serial,
+            "snType": sn_type,
+        },
+    )
+    response.raise_for_status()
+    stats_data = _parse_api_data(
+        response.json(),
+        f"getPlantEnergyStatistics for {plant.get('plantName')}",
+        required=False,
+    )
+    return stats_data if isinstance(stats_data, dict) else None
+
+
+def _lookup_sec_serial(region, session, plant, inverter_sn):
+    """Find the SEC serial via getPlantCapabilityV3, then the loaded module list."""
+    payload = None
+    try:
+        response = _post_v2(
+            session,
+            region,
+            "/monitor/plant/getPlantCapabilityV3",
+            {"plantUid": plant["plantUid"]},
+        )
+        response.raise_for_status()
+        payload = _parse_api_data(
+            response.json(),
+            f"getPlantCapabilityV3 for {plant.get('plantName')}",
+            required=False,
+        )
+    except requests.exceptions.RequestException as err:
+        _LOGGER.warning(
+            "Plant capability lookup failed for %s: %s",
+            plant.get("plantName"),
+            err,
+        )
+    serial = _sec_serial_from_capability(payload, inverter_sn)
+    if serial:
+        return serial
+    for module in plant.get("modules") or []:
+        module_sn = module.get("moduleSn")
+        if (
+            module.get("moduleRole") == "sec"
+            and module_sn
+            and module_sn != inverter_sn
+        ):
+            return module_sn
+    return None
+
+
+def _overlay_sec_flow_power(plant, flow):
+    """Copy SEC grid and load power onto the plant without touching PV totals."""
+    if not isinstance(flow, dict):
+        return
+    sources = {
+        "sysGridPowerwatt": (
+            "sysGridPowerwatt",
+            "gridPower",
+            "gridPowerwatt",
+        ),
+        "totalLoadPowerwatt": (
+            "totalLoadPowerwatt",
+            "totalLoadPower",
+            "loadPowerwatt",
+        ),
+    }
+    for target, names in sources.items():
+        for name in names:
+            if flow.get(name) not in (None, ""):
+                plant[target] = flow[name]
+                break
+    for key in ("gridDirection", "outputDirection", "outPutDirection"):
+        if flow.get(key) not in (None, ""):
+            plant[key] = flow[key]
+    if plant.get("outPutDirection") is None and plant.get("outputDirection") is not None:
+        plant["outPutDirection"] = plant["outputDirection"]
+
+
 def web_get_plant_statistics(region, session, plant_info):
     """Retrieve plant energy statistics from the SAJ Elekeeper v2 API."""
     if session is None:
         raise ValueError("Missing session identifier trying to obtain plant statistics")
 
     for plant in plant_info["plantList"]:
+        plant.pop("_energy_query", None)
         if plant.get("type") == 2:
             continue
 
@@ -872,23 +1029,34 @@ def web_get_plant_statistics(region, session, plant_info):
             )
             continue
 
-        response = _post_v2(
-            session,
-            region,
-            "/monitor/plantHome/getPlantEnergyStatistics",
-            {
-                "plantUid": plant["plantUid"],
-                "sn": device_sn,
-                "snType": 1,
-            },
+        stats_data = _fetch_plant_energy_statistics(
+            region, session, plant, device_sn, 1
         )
-        response.raise_for_status()
-
-        stats_data = _parse_api_data(
-            response.json(),
-            f"getPlantEnergyStatistics for {plant.get('plantName')}",
-            required=False,
-        )
+        sn_type = 1
+        if stats_data is not None and _statistics_need_sec_fallback(stats_data):
+            sec_sn = _lookup_sec_serial(region, session, plant, device_sn)
+            if sec_sn:
+                try:
+                    sec_stats = _fetch_plant_energy_statistics(
+                        region, session, plant, sec_sn, 2
+                    )
+                except requests.exceptions.RequestException as err:
+                    _LOGGER.warning(
+                        "SEC statistics lookup failed for %s: %s",
+                        plant.get("plantName"),
+                        err,
+                    )
+                    sec_stats = None
+                if sec_stats is not None:
+                    _LOGGER.info(
+                        "Using SEC statistics for %s serial %s",
+                        plant.get("plantName"),
+                        sec_sn,
+                    )
+                    stats_data = sec_stats
+                    device_sn = sec_sn
+                    sn_type = 2
+                    plant["_energy_query"] = {"sn": sec_sn, "snType": 2}
 
         if not isinstance(stats_data, dict):
             continue
@@ -1018,7 +1186,7 @@ def web_get_plant_statistics(region, session, plant_info):
                 "/monitor/plant/chart/getCommonChartData",
                 {
                     **period_payload,
-                    "snType": 1,
+                    "snType": sn_type,
                     "deviceSn": device_sn,
                     "commonChartType": 3,
                 },
@@ -2407,6 +2575,35 @@ def web_get_plant_flow_data(region, session, plant_info):
                 and plant.get("outputDirection") is not None
             ):
                 plant["outPutDirection"] = plant["outputDirection"]
+
+        query = plant.get("_energy_query") or {}
+        if query.get("snType") != 2 or not query.get("sn"):
+            continue
+        try:
+            sec_response = _post_v2(
+                session,
+                region,
+                "/monitor/plantHome/getDeviceEnergyFlowDiagram",
+                {
+                    "plantUid": plant["plantUid"],
+                    "sn": query["sn"],
+                    "snType": 2,
+                },
+            )
+            sec_response.raise_for_status()
+            sec_flow = _parse_api_data(
+                sec_response.json(),
+                f"getDeviceEnergyFlowDiagram SEC for {plant.get('plantName')}",
+                required=False,
+            )
+        except requests.exceptions.RequestException as err:
+            _LOGGER.warning(
+                "SEC energy-flow lookup failed for %s: %s",
+                plant.get("plantName"),
+                err,
+            )
+            continue
+        _overlay_sec_flow_power(plant, sec_flow)
 
 def _normalize_module_energy(energy_data, module_sn):
     """Map v2 meter/flow fields onto the module shape used by sensors."""

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import unittest
+import warnings
 from unittest.mock import patch
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -166,6 +167,22 @@ class TlsChainTest(unittest.TestCase):
         self.assertEqual(tls.load_certificates(der), [self.intermediate])
         self.assertEqual(tls.load_certificates(b""), [])
         self.assertEqual(tls.load_certificates(b"not a certificate"), [])
+
+
+class TrustStoreTest(unittest.TestCase):
+    def test_non_positive_serials_are_not_loaded(self) -> None:
+        tls._TRUST_ROOTS = None
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            roots = tls._trust_roots()
+        serial_warnings = [
+            item
+            for item in caught
+            if "wasn't positive" in str(item.message)
+        ]
+        self.assertEqual(serial_warnings, [])
+        self.assertGreater(len(roots), 0)
+        self.assertTrue(all(cert.serial_number > 0 for cert in roots))
 
 
 class _Request:

@@ -10,6 +10,16 @@ from .elekeeper import extract_number, split_camel_case, extract_date
 _LOGGER = logging.getLogger(__name__)
 
 
+def _via_plant_device_id(hass, plant_uid):
+    """Return the plant device id used as via_device_id for child devices."""
+    if hass is None or not plant_uid:
+        return None
+    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, plant_uid)})
+    if device is None:
+        return None
+    return device.id
+
+
 def _safe_process_data(entity) -> None:
     """Apply sensor updates without crashing on missing v2 fields."""
     try:
@@ -93,6 +103,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -792,13 +803,15 @@ class ESolarDevice(CoordinatorEntity[ESolarCoordinator], SensorEntity):
             "serial_number": self._inverter_sn,
             "hw_version": self._hw_version,
             "sw_version": self._sw_version,
-            "via_device": (DOMAIN, self._plant_uid),
             "identifiers": {
                 (DOMAIN, f"{self._plant_uid}_{self._inverter_sn}"),
             },
         }
         if has_value(self._device_pc):
             info["model_id"] = str(self._device_pc)
+        via_device_id = _via_plant_device_id(self.hass, self._plant_uid)
+        if via_device_id:
+            info["via_device_id"] = via_device_id
         return DeviceInfo(**info)
 
     async def async_update(self) -> None:
@@ -889,7 +902,7 @@ class ESolarMeter(CoordinatorEntity[ESolarCoordinator], SensorEntity):
             serial_number=self._module_sn,
             sw_version=self._sw_version,
             hw_version=self._hw_version,
-            via_device=(DOMAIN, self._plant_uid),
+            via_device_id=_via_plant_device_id(self.hass, self._plant_uid),
             identifiers={
                 (DOMAIN, f"{self._plant_uid}_meter_{self._module_key}"),
             },
@@ -973,7 +986,7 @@ class ESolarBattery(CoordinatorEntity[ESolarCoordinator], SensorEntity):
             serial_number=self._bat_sn,
             sw_version=self._sw_version,
             hw_version=self._hw_version,
-            via_device=(DOMAIN, self._plant_uid),
+            via_device_id=_via_plant_device_id(self.hass, self._plant_uid),
             identifiers={
                 (DOMAIN, f"{self._plant_uid}_battery_{self._bat_sn}"),
             },
