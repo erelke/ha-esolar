@@ -398,6 +398,18 @@ async def async_setup_entry(
                                 device_entities.append(
                                     ESolarInverterTemperature(coordinator, plant["plantName"], plant["plantUid"], device)
                                 )
+                            for reading in _STORAGE_INVERTER_READINGS:
+                                if as_number(kit.get(reading[0])) is None:
+                                    continue
+                                device_entities.append(
+                                    ESolarInverterKeyedSensor(
+                                        coordinator,
+                                        plant["plantName"],
+                                        plant["plantUid"],
+                                        device,
+                                        reading,
+                                    )
+                                )
                             if (
                                 has_value(kit.get("deviceStatus"))
                                 or has_value(kit.get("deviceStatusName"))
@@ -1677,6 +1689,199 @@ class ESolarInverterEnergyField(ESolarDevice):
                 value = as_number(first_present(kit.get(key), stats.get(key)))
                 if value is not None:
                     break
+            if value is None:
+                self._attr_available = False
+                self._attr_native_value = None
+            else:
+                self._attr_available = True
+                self._attr_native_value = value
+            return
+
+
+# Hybrid raw-table fields that the on-grid table does not report. Each entry
+# is (source key, unique-id suffix, title, unit, device class, state class, icon).
+_STORAGE_INVERTER_READINGS = (
+    (
+        "batVolt",
+        "battery_voltage",
+        "Battery Voltage",
+        UnitOfElectricPotential.VOLT,
+        SensorDeviceClass.VOLTAGE,
+        SensorStateClass.MEASUREMENT,
+        ICON_LIGHTNING,
+    ),
+    (
+        "batCurr",
+        "battery_current",
+        "Battery Current",
+        UnitOfElectricCurrent.AMPERE,
+        SensorDeviceClass.CURRENT,
+        SensorStateClass.MEASUREMENT,
+        ICON_CURRENT_DC,
+    ),
+    (
+        "rOnGridOutVolt",
+        "ongrid_l1_voltage",
+        "On-grid L1 Voltage",
+        UnitOfElectricPotential.VOLT,
+        SensorDeviceClass.VOLTAGE,
+        SensorStateClass.MEASUREMENT,
+        ICON_GRID,
+    ),
+    (
+        "rOnGridOutCurr",
+        "ongrid_l1_current",
+        "On-grid L1 Current",
+        UnitOfElectricCurrent.AMPERE,
+        SensorDeviceClass.CURRENT,
+        SensorStateClass.MEASUREMENT,
+        ICON_CURRENT_AC,
+    ),
+    (
+        "rOnGridOutPowerWatt",
+        "ongrid_l1_power",
+        "On-grid L1 Power",
+        UnitOfPower.WATT,
+        SensorDeviceClass.POWER,
+        SensorStateClass.MEASUREMENT,
+        ICON_POWER,
+    ),
+    (
+        "sOnGridOutVolt",
+        "ongrid_l2_voltage",
+        "On-grid L2 Voltage",
+        UnitOfElectricPotential.VOLT,
+        SensorDeviceClass.VOLTAGE,
+        SensorStateClass.MEASUREMENT,
+        ICON_GRID,
+    ),
+    (
+        "sOnGridOutCurr",
+        "ongrid_l2_current",
+        "On-grid L2 Current",
+        UnitOfElectricCurrent.AMPERE,
+        SensorDeviceClass.CURRENT,
+        SensorStateClass.MEASUREMENT,
+        ICON_CURRENT_AC,
+    ),
+    (
+        "sOnGridOutPowerWatt",
+        "ongrid_l2_power",
+        "On-grid L2 Power",
+        UnitOfPower.WATT,
+        SensorDeviceClass.POWER,
+        SensorStateClass.MEASUREMENT,
+        ICON_POWER,
+    ),
+    (
+        "tOnGridOutVolt",
+        "ongrid_l3_voltage",
+        "On-grid L3 Voltage",
+        UnitOfElectricPotential.VOLT,
+        SensorDeviceClass.VOLTAGE,
+        SensorStateClass.MEASUREMENT,
+        ICON_GRID,
+    ),
+    (
+        "tOnGridOutCurr",
+        "ongrid_l3_current",
+        "On-grid L3 Current",
+        UnitOfElectricCurrent.AMPERE,
+        SensorDeviceClass.CURRENT,
+        SensorStateClass.MEASUREMENT,
+        ICON_CURRENT_AC,
+    ),
+    (
+        "tOnGridOutPowerWatt",
+        "ongrid_l3_power",
+        "On-grid L3 Power",
+        UnitOfPower.WATT,
+        SensorDeviceClass.POWER,
+        SensorStateClass.MEASUREMENT,
+        ICON_POWER,
+    ),
+    (
+        "rOutVolt",
+        "backup_l1_voltage",
+        "Backup L1 Voltage",
+        UnitOfElectricPotential.VOLT,
+        SensorDeviceClass.VOLTAGE,
+        SensorStateClass.MEASUREMENT,
+        ICON_SOCKET,
+    ),
+    (
+        "sOutVolt",
+        "backup_l2_voltage",
+        "Backup L2 Voltage",
+        UnitOfElectricPotential.VOLT,
+        SensorDeviceClass.VOLTAGE,
+        SensorStateClass.MEASUREMENT,
+        ICON_SOCKET,
+    ),
+    (
+        "tOutVolt",
+        "backup_l3_voltage",
+        "Backup L3 Voltage",
+        UnitOfElectricPotential.VOLT,
+        SensorDeviceClass.VOLTAGE,
+        SensorStateClass.MEASUREMENT,
+        ICON_SOCKET,
+    ),
+    (
+        "totalBackupLoadEnergy",
+        "total_backup_energy",
+        "Total Backup Energy",
+        UnitOfEnergy.KILO_WATT_HOUR,
+        SensorDeviceClass.ENERGY,
+        SensorStateClass.TOTAL_INCREASING,
+        ICON_METER,
+    ),
+)
+
+
+class ESolarInverterKeyedSensor(ESolarDevice):
+    """One hybrid-inverter measurement taken from the storage raw table."""
+
+    def __init__(
+        self,
+        coordinator: ESolarCoordinator,
+        plant_name,
+        plant_uid,
+        inverter_sn,
+        reading: tuple,
+    ) -> None:
+        super().__init__(
+            coordinator=coordinator,
+            plant_name=plant_name,
+            plant_uid=plant_uid,
+            inverter_sn=inverter_sn,
+        )
+        key, suffix, title, unit, device_class, state_class, icon = reading
+        self._key = key
+        self._live = state_class == SensorStateClass.MEASUREMENT
+        self._attr_available = False
+        self._attr_unique_id = f"inverter_{inverter_sn}_{suffix}"
+        self._attr_name = f"Inverter {inverter_sn} {title}"
+        self._attr_icon = icon
+        self._attr_native_unit_of_measurement = unit
+        self._attr_device_class = device_class
+        self._attr_state_class = state_class
+        self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        self._attr_native_value = None
+
+    def process_data(self):
+        for plant in self._coordinator.data["plantList"]:
+            if plant["plantName"] != self._plant_name:
+                continue
+            kit = find_inverter(plant, self._inverter_sn)
+            if self._live and self._offline_blocks_live_sensor(plant, kit or None):
+                return
+            value = as_number(
+                first_present(
+                    (kit or {}).get(self._key),
+                    _kit_stats(kit).get(self._key),
+                )
+            )
             if value is None:
                 self._attr_available = False
                 self._attr_native_value = None

@@ -2114,6 +2114,145 @@ def web_get_device_info(region, session, plant_info):
                 device.update(detail_data)
                 _compat_inverter_statistics(device, detail_data)
 
+def _reported_device_temp(raw_data):
+    """Return deviceTemp when this raw table actually reports it.
+
+    findRawdataPageList deviceType 0 is the on-grid table. Grid-tied inverters
+    report their temperature there. Hybrid inverters such as the HS3 leave
+    deviceTemp at 0 in that table and report it on deviceType 1. Zero in the
+    unused table is not a measured 0°C.
+    """
+    if not isinstance(raw_data, dict):
+        return None
+    temp = _float_or_none(raw_data.get("deviceTemp"))
+    if temp is None or temp == 0 or not -200 < temp < 200:
+        return None
+    return temp
+
+
+# Columns the on-grid raw table leaves empty on a hybrid inverter. The same
+# keys are 0 on a grid-tied inverter's storage table, so only a non-zero
+# storage value is copied, and an on-grid value that is already present wins.
+_STORAGE_ONLY_KEYS = (
+    "batVolt",
+    "batCurr",
+    "rOnGridOutVolt",
+    "rOnGridOutCurr",
+    "rOnGridOutPowerWatt",
+    "sOnGridOutVolt",
+    "sOnGridOutCurr",
+    "sOnGridOutPowerWatt",
+    "tOnGridOutVolt",
+    "tOnGridOutCurr",
+    "tOnGridOutPowerWatt",
+    "rOutVolt",
+    "sOutVolt",
+    "tOutVolt",
+    "totalBackupLoadEnergy",
+)
+
+
+def _uses_storage_raw_table(plant, device):
+    """True for hybrid and AC-coupled inverters, which fill deviceType 1."""
+    for value in (
+        plant.get("type") if isinstance(plant, dict) else None,
+        device.get("type") if isinstance(device, dict) else None,
+        plant.get("hasBattery") if isinstance(plant, dict) else None,
+        device.get("hasBattery") if isinstance(device, dict) else None,
+    ):
+        try:
+            if int(value) in (1, 2):
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
+
+
+def _measured_raw_number(raw_data, key):
+    """Return a numeric raw field, or None when the table does not report it."""
+    if not isinstance(raw_data, dict):
+        return None
+    return _float_or_none(raw_data.get(key))
+
+
+def _apply_storage_inverter_temp(device, ongrid_row, storage_row):
+    """Fill deviceTemp from the storage table when the on-grid table has none.
+
+    Power, PV and meter values stay on the deviceType 0 row already applied.
+    """
+    if _reported_device_temp(ongrid_row) is not None or not isinstance(storage_row, dict):
+        return False
+    if _reported_device_temp(storage_row) is None:
+        return False
+    device["deviceTemp"] = storage_row.get("deviceTemp")
+    if storage_row.get("deviceTempStr") is not None:
+        device["deviceTempStr"] = storage_row["deviceTempStr"]
+    return True
+
+
+def _apply_storage_only_fields(device, ongrid_row, storage_row):
+    """Copy hybrid-only measurements that the on-grid raw table does not carry."""
+    if not isinstance(storage_row, dict):
+        return False
+    applied = False
+    for key in _STORAGE_ONLY_KEYS:
+        stored = _measured_raw_number(storage_row, key)
+        if stored is None or stored == 0:
+            continue
+        existing = _measured_raw_number(ongrid_row, key)
+        if existing not in (None, 0):
+            continue
+        device[key] = storage_row.get(key)
+        applied = True
+    return applied
+
+
+def _latest_rawdata_row(region, session, device_sn, device_type):
+    """Return the newest findRawdataPageList row for one raw-data table."""
+    data = {
+        "appProjectName": "elekeeper",
+        "clientDate": datetime.date.today().strftime("%Y-%m-%d"),
+        "lang": "en",
+        "timeStamp": int(time.time() * 1000),
+        "random": generatkey(32),
+        "clientId": "esolar-monitor-admin",
+    }
+    now = datetime.datetime.now()
+    plus_one_hour_end = now.replace(minute=59, second=59) + datetime.timedelta(hours=1)
+    yesterday = plus_one_hour_end - datetime.timedelta(days=1)
+    payload = {
+        "deviceSn": device_sn,
+        "pageSize": 10,
+        "pageNo": 1,
+        "deviceType": device_type,
+        "timeStr": yesterday.strftime("%Y-%m-%d %H:%M:%S"),
+        "startTime": yesterday.strftime("%Y-%m-%d %H:%M:%S"),
+        "endTime": plus_one_hour_end.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    response = session.post(
+        base_url(region, session) + "/monitor/deviceData/findRawdataPageList",
+        data=payload | calc_signature(data),
+        timeout=WEB_TIMEOUT,
+    )
+    response.raise_for_status()
+    if response.status_code != 200:
+        raise ValueError(
+            f"Get device {device_sn} raw data error: {response.status_code}"
+        )
+    raw_data_payload = _parse_api_data(
+        response.json(),
+        f"findRawdataPageList for {device_sn} deviceType {device_type}",
+        required=False,
+    )
+    if (
+        not isinstance(raw_data_payload, dict)
+        or not raw_data_payload.get("list")
+    ):
+        return None
+    raw_data = raw_data_payload["list"][0]
+    return raw_data if isinstance(raw_data, dict) else None
+
+
 def web_get_device_raw_data(region, session, plant_info):
     """Retrieve platUid from the WEB Portal using web_authenticate."""
     if session is None:
@@ -2125,77 +2264,48 @@ def web_get_device_raw_data(region, session, plant_info):
                 if not _is_inverter_device(device):
                     continue
 
-                data = {
-                    'appProjectName': 'elekeeper',
-                    'clientDate': datetime.date.today().strftime("%Y-%m-%d"),
-                    'lang': 'en',
-                    'timeStamp': int(time.time() * 1000),
-                    'random': generatkey(32),
-                    'clientId': 'esolar-monitor-admin',
-                }
-                now = datetime.datetime.now()
-                plus_one_hour_end = now.replace(minute=59, second=59) + datetime.timedelta(hours=1)
-                yesterday = plus_one_hour_end - datetime.timedelta(days=1)
-                payload = {
-                    "deviceSn": device["deviceSn"],
-                    "pageSize": 10,
-                    "pageNo": 1,
-                    "deviceType": 0,
-                    'timeStr': yesterday.strftime("%Y-%m-%d %H:%M:%S"),
-                    "startTime": yesterday.strftime("%Y-%m-%d %H:%M:%S"),
-                    "endTime": plus_one_hour_end.strftime("%Y-%m-%d %H:%M:%S"),
-                }
+                raw_data = _latest_rawdata_row(region, session, device["deviceSn"], 0)
+                if isinstance(raw_data, dict):
+                    _compat_raw_statistics(device, raw_data)
+                    _attach_raw_meter_to_modules(plant, device, raw_data)
+                    add_data = {}
+                    keys = [
+                        "deviceTemp",
+                        "deviceTempStr",
+                        "backupTotalLoadPowerWatt",
+                        "isShowModuleSignal",
+                        "moduleSignal",
+                        "pVP",
+                        "pac",
+                    ]
+                    for key in keys:
+                        if key in raw_data and raw_data[key] is not None:
+                            add_data[key] = raw_data[key]
+                    if add_data.get("pVP") is None and raw_data.get("PVP") is not None:
+                        add_data["pVP"] = raw_data["PVP"]
 
-                signed = calc_signature(data)
+                    if "datetime" in raw_data:
+                        add_data["raw_datetime"] = raw_data["datetime"]
+                    else:
+                        add_data["raw_datetime"] = ""
+                    device.update(add_data)
 
-                response = session.post(
-                    base_url(region, session) + "/monitor/deviceData/findRawdataPageList",
-                    data = payload | signed,
-                    timeout=WEB_TIMEOUT
-                )
-
-                response.raise_for_status()
-
-                if response.status_code != 200:
-                    raise ValueError(f"Get device {device['deviceSn']} raw data error: {response.status_code}")
-
-                raw = response.json()
-                raw_data_payload = _parse_api_data(
-                    raw,
-                    f"findRawdataPageList for {device.get('deviceSn')}",
-                    required=False,
-                )
-                if (
-                    not isinstance(raw_data_payload, dict)
-                    or "list" not in raw_data_payload
-                    or len(raw_data_payload["list"]) == 0
+                if _reported_device_temp(raw_data) is None or _uses_storage_raw_table(
+                    plant, device
                 ):
-                    continue
-
-                raw_data = raw_data_payload["list"][0]
-                _compat_raw_statistics(device, raw_data)
-                _attach_raw_meter_to_modules(plant, device, raw_data)
-                add_data = {}
-                keys = [
-                    "deviceTemp",
-                    "deviceTempStr",
-                    "backupTotalLoadPowerWatt",
-                    "isShowModuleSignal",
-                    "moduleSignal",
-                    "pVP",
-                    "pac",
-                ]
-                for key in keys:
-                    if key in raw_data and raw_data[key] is not None:
-                        add_data[key] = raw_data[key]
-                if add_data.get("pVP") is None and raw_data.get("PVP") is not None:
-                    add_data["pVP"] = raw_data["PVP"]
-
-                if "datetime" in raw_data:
-                    add_data["raw_datetime"] = raw_data["datetime"]
-                else:
-                    add_data["raw_datetime"] = ""
-                device.update(add_data)
+                    try:
+                        storage_row = _latest_rawdata_row(
+                            region, session, device["deviceSn"], 1
+                        )
+                    except requests.exceptions.RequestException as err:
+                        _LOGGER.warning(
+                            "Storage raw-data lookup failed for %s: %s",
+                            device.get("deviceSn"),
+                            err,
+                        )
+                        storage_row = None
+                    _apply_storage_inverter_temp(device, raw_data, storage_row)
+                    _apply_storage_only_fields(device, raw_data, storage_row)
 
     except requests.exceptions.HTTPError as errh:
         raise requests.exceptions.HTTPError(errh)
