@@ -145,16 +145,17 @@ Search for eSolar and click on it
 
 Enter your SAJ eSolar username and password, and the region of your account.
 
-Two fields on the same form are optional. Leave both empty for a normal Elekeeper account.
+Three fields on the same form are optional. Leave them at their defaults for a normal Elekeeper account.
 
 - **Portal URL** — only for a white-label Elekeeper site that is not `eop.saj-electric.com`, `iop.saj-electric.com`, or `op.saj-electric.cn`. Enter the `https` address of that site, without a path, for example `https://portal.example.com`. The integration uses it for every request. An address with a path, a query, or a username in it is rejected.
+- **App project name** — the `appProjectName` sent in API requests and `X-App-Project-Name` headers. Defaults to `elekeeper`. For a white-label portal that expects a different project name, enter it here (for example `oem4Greenheiss` for Greenheiss).
 - **Plant UID** — only when the account plant list comes back empty. This is the UUID in the inverter detail address in the portal, not the plant number shown on the plant page. The integration loads that plant directly and uses the name returned by the portal. A plant number is not accepted.
 
 ![alt text](https://github.com/erelke/ha-esolar/blob/main/images/setup_step_3.png)
 
 If you have more than one site, select which of the sites that shall be installed. A Plant UID skips this step, because that field already selects one plant.
 
-On an existing installation, change the portal or the plant UID from the integration menu: **⋮ → Reconfigure**. That is separate from **Configure**, which only sets inverter sensors, PV/grid attributes, and the update interval.
+On an existing installation, change the portal, app project name, or plant UID from the integration menu: **⋮ → Reconfigure**. That is separate from **Configure**, which only sets inverter sensors, PV/grid attributes, and the update interval.
 
 ![alt text](https://github.com/erelke/ha-esolar/blob/main/images/setup_step_4.png)
 

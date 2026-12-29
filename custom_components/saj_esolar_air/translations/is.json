@@ -5,10 +5,14 @@
         "data": {
           "username": "Notandanafn",
           "password": "Lykilorð",
+          "app_project_name": "Heiti verkefnis forrits",
           "region": "Veldu svæðið þar sem sólkerfið þitt er staðsett."
         },
         "description": "Sláðu inn notandanafn og lykilorð SAJ eSolar reikningsins",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Valfrjálst. appProjectName sem er sent með API-beiðnum. Skildu eftir autt fyrir sjálfgefna gáttina (elekeeper). Dæmi fyrir Greenheiss: oem4Greenheiss."
+        }
       },
       "sites": {
         "data": {
@@ -21,10 +25,14 @@
         "data": {
           "username": "Notandanafn",
           "password": "Lykilorð",
+          "app_project_name": "Heiti verkefnis forrits",
           "region": "Veldu svæðið þar sem sólkerfið þitt er staðsett."
         },
         "description": "Sláðu inn notandanafn og lykilorð SAJ eSolar reikningsins",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Valfrjálst. appProjectName sem er sent með API-beiðnum. Skildu eftir autt fyrir sjálfgefna gáttina (elekeeper). Dæmi fyrir Greenheiss: oem4Greenheiss."
+        }
       },
       "reconfigure_sites": {
         "data": {

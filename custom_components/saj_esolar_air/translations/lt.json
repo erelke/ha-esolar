@@ -5,10 +5,14 @@
         "data": {
           "username": "Naudotojo vardas",
           "password": "Slaptažodis",
+          "app_project_name": "Programos projekto pavadinimas",
           "region": "Pasirinkite regioną, kuriame yra jūsų saulės energijos sistema."
         },
         "description": "Įveskite SAJ eSolar paskyros naudotojo vardą ir slaptažodį",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Neprivaloma. appProjectName, siunčiamas su API užklausomis. Palikite tuščią numatytajam portalui (elekeeper). Pavyzdys Greenheiss: oem4Greenheiss."
+        }
       },
       "sites": {
         "data": {
@@ -21,10 +25,14 @@
         "data": {
           "username": "Naudotojo vardas",
           "password": "Slaptažodis",
+          "app_project_name": "Programos projekto pavadinimas",
           "region": "Pasirinkite regioną, kuriame yra jūsų saulės energijos sistema."
         },
         "description": "Įveskite SAJ eSolar paskyros naudotojo vardą ir slaptažodį",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Neprivaloma. appProjectName, siunčiamas su API užklausomis. Palikite tuščią numatytajam portalui (elekeeper). Pavyzdys Greenheiss: oem4Greenheiss."
+        }
       },
       "reconfigure_sites": {
         "data": {

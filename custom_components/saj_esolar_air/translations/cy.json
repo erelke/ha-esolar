@@ -5,10 +5,14 @@
         "data": {
           "username": "Enw defnyddiwr",
           "password": "Cyfrinair",
+          "app_project_name": "Enw prosiect yr ap",
           "region": "Dewiswch y rhanbarth lle mae'ch system ynni solar."
         },
         "description": "Rhowch enw defnyddiwr a chyfrinair eich cyfrif SAJ eSolar",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Dewisol. Yr appProjectName a anfonir gyda cheisiadau API. Gadewch yn wag ar gyfer y portal rhagosodedig (elekeeper). Enghraifft ar gyfer Greenheiss: oem4Greenheiss."
+        }
       },
       "sites": {
         "data": {
@@ -21,10 +25,14 @@
         "data": {
           "username": "Enw defnyddiwr",
           "password": "Cyfrinair",
+          "app_project_name": "Enw prosiect yr ap",
           "region": "Dewiswch y rhanbarth lle mae'ch system ynni solar."
         },
         "description": "Rhowch enw defnyddiwr a chyfrinair eich cyfrif SAJ eSolar",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Dewisol. Yr appProjectName a anfonir gyda cheisiadau API. Gadewch yn wag ar gyfer y portal rhagosodedig (elekeeper). Enghraifft ar gyfer Greenheiss: oem4Greenheiss."
+        }
       },
       "reconfigure_sites": {
         "data": {

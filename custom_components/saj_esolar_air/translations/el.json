@@ -5,10 +5,14 @@
         "data": {
           "username": "Όνομα χρήστη",
           "password": "Κωδικός πρόσβασης",
+          "app_project_name": "Όνομα έργου εφαρμογής",
           "region": "Επιλέξτε την περιοχή όπου βρίσκεται το φωτοβολταϊκό σας σύστημα."
         },
         "description": "Εισαγάγετε το όνομα χρήστη και τον κωδικό πρόσβασης του λογαριασμού SAJ eSolar",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Προαιρετικό. Το appProjectName που αποστέλλεται με τα αιτήματα API. Αφήστε κενό για την προεπιλεγμένη πύλη (elekeeper). Παράδειγμα για Greenheiss: oem4Greenheiss."
+        }
       },
       "sites": {
         "data": {
@@ -21,10 +25,14 @@
         "data": {
           "username": "Όνομα χρήστη",
           "password": "Κωδικός πρόσβασης",
+          "app_project_name": "Όνομα έργου εφαρμογής",
           "region": "Επιλέξτε την περιοχή όπου βρίσκεται το φωτοβολταϊκό σας σύστημα."
         },
         "description": "Εισαγάγετε το όνομα χρήστη και τον κωδικό πρόσβασης του λογαριασμού SAJ eSolar",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Προαιρετικό. Το appProjectName που αποστέλλεται με τα αιτήματα API. Αφήστε κενό για την προεπιλεγμένη πύλη (elekeeper). Παράδειγμα για Greenheiss: oem4Greenheiss."
+        }
       },
       "reconfigure_sites": {
         "data": {

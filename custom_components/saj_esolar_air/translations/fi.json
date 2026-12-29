@@ -5,10 +5,14 @@
         "data": {
           "username": "Käyttäjätunnus",
           "password": "Salasana",
+          "app_project_name": "Sovelluksen projektin nimi",
           "region": "Valitse alue, jossa aurinkoenergiajärjestelmäsi sijaitsee."
         },
         "description": "Syötä SAJ eSolar -tilisi käyttäjätunnus ja salasana",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Valinnainen. API-pyyntöihin lähetettävä appProjectName. Jätä tyhjäksi oletusportaalia varten (elekeeper). Esimerkki Greenheissille: oem4Greenheiss."
+        }
       },
       "sites": {
         "data": {
@@ -21,10 +25,14 @@
         "data": {
           "username": "Käyttäjätunnus",
           "password": "Salasana",
+          "app_project_name": "Sovelluksen projektin nimi",
           "region": "Valitse alue, jossa aurinkoenergiajärjestelmäsi sijaitsee."
         },
         "description": "Syötä SAJ eSolar -tilisi käyttäjätunnus ja salasana",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Valinnainen. API-pyyntöihin lähetettävä appProjectName. Jätä tyhjäksi oletusportaalia varten (elekeeper). Esimerkki Greenheissille: oem4Greenheiss."
+        }
       },
       "reconfigure_sites": {
         "data": {

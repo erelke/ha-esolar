@@ -5,10 +5,14 @@
         "data": {
           "username": "用户名",
           "password": "密码",
+          "app_project_name": "应用项目名称",
           "region": "请选择您的太阳能系统所在的地区。"
         },
         "description": "请输入您的 SAJ eSolar 账户的用户名和密码",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "可选。API 请求中发送的 appProjectName。留空则使用默认 Elekeeper 门户（elekeeper）。Greenheiss 示例：oem4Greenheiss。"
+        }
       },
       "sites": {
         "data": {
@@ -21,10 +25,14 @@
         "data": {
           "username": "用户名",
           "password": "密码",
+          "app_project_name": "应用项目名称",
           "region": "请选择您的太阳能系统所在的地区。"
         },
         "description": "请输入您的 SAJ eSolar 账户的用户名和密码",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "可选。API 请求中发送的 appProjectName。留空则使用默认 Elekeeper 门户（elekeeper）。Greenheiss 示例：oem4Greenheiss。"
+        }
       },
       "reconfigure_sites": {
         "data": {

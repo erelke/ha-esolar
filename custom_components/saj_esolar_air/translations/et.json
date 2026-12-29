@@ -5,10 +5,14 @@
         "data": {
           "username": "Kasutajanimi",
           "password": "Parool",
+          "app_project_name": "Rakenduse projekti nimi",
           "region": "Valige piirkond, kus teie päikesesüsteem asub."
         },
         "description": "Sisestage oma SAJ eSolar konto kasutajanimi ja parool",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Valikuline. API päringutega saadetav appProjectName. Jätke tühjaks vaikeportaali jaoks (elekeeper). Näide Greenheissi jaoks: oem4Greenheiss."
+        }
       },
       "sites": {
         "data": {
@@ -21,10 +25,14 @@
         "data": {
           "username": "Kasutajanimi",
           "password": "Parool",
+          "app_project_name": "Rakenduse projekti nimi",
           "region": "Valige piirkond, kus teie päikesesüsteem asub."
         },
         "description": "Sisestage oma SAJ eSolar konto kasutajanimi ja parool",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Valikuline. API päringutega saadetav appProjectName. Jätke tühjaks vaikeportaali jaoks (elekeeper). Näide Greenheissi jaoks: oem4Greenheiss."
+        }
       },
       "reconfigure_sites": {
         "data": {

@@ -5,10 +5,14 @@
         "data": {
           "username": "Lietotājvārds",
           "password": "Parole",
+          "app_project_name": "Lietotnes projekta nosaukums",
           "region": "Atlasiet reģionu, kurā atrodas jūsu saules enerģijas sistēma."
         },
         "description": "Ievadiet SAJ eSolar konta lietotājvārdu un paroli",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Neobligāti. appProjectName, kas tiek sūtīts ar API pieprasījumiem. Atstājiet tukšu noklusējuma portālam (elekeeper). Piemērs Greenheiss: oem4Greenheiss."
+        }
       },
       "sites": {
         "data": {
@@ -21,10 +25,14 @@
         "data": {
           "username": "Lietotājvārds",
           "password": "Parole",
+          "app_project_name": "Lietotnes projekta nosaukums",
           "region": "Atlasiet reģionu, kurā atrodas jūsu saules enerģijas sistēma."
         },
         "description": "Ievadiet SAJ eSolar konta lietotājvārdu un paroli",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Neobligāti. appProjectName, kas tiek sūtīts ar API pieprasījumiem. Atstājiet tukšu noklusējuma portālam (elekeeper). Piemērs Greenheiss: oem4Greenheiss."
+        }
       },
       "reconfigure_sites": {
         "data": {
