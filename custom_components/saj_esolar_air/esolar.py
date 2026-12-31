@@ -10,7 +10,7 @@ import uuid
 import urllib.parse
 import requests
 from dateutil.relativedelta import relativedelta
-from .elekeeper import calc_signature, encrypt, generatkey, is_today, prepare_data_for_query
+from .elekeeper import encrypt, is_today, prepare_data_for_query
 from .tls import AiaHTTPAdapter
 from .const import UNAVAILABLE_PLANTS
 
@@ -421,6 +421,114 @@ def _is_session_auth_error(answer: dict) -> bool:
     ):
         return True
     return any(keyword in err_msg for keyword in SESSION_AUTH_KEYWORDS)
+
+
+def _response_json(response, context: str):
+    """Parse a SAJ response body, including the retired v1 plaintext error."""
+    try:
+        answer = response.json()
+    except ValueError as err:
+        body = (getattr(response, "text", None) or "")[:120]
+        raise ValueError(
+            f"SAJ API returned non-JSON for {context}: {body}"
+        ) from err
+    if not isinstance(answer, dict):
+        raise ValueError(f"SAJ API returned unexpected JSON for {context}")
+    return answer
+
+
+def _v2_data(session, region, path, payload, context, *, required: bool = False):
+    """POST a v2 request and return its data payload."""
+    response = _post_v2(session, region, path, payload)
+    response.raise_for_status()
+    return _parse_api_data(
+        _response_json(response, context),
+        context,
+        required=required,
+    )
+
+
+def _as_record_list(payload):
+    """Return a list of dict records from a v2 list or page payload."""
+    if isinstance(payload, list):
+        return [item for item in payload if isinstance(item, dict)]
+    if isinstance(payload, dict):
+        for key in ("list", "records", "rows", "data"):
+            value = payload.get(key)
+            if isinstance(value, list):
+                return [item for item in value if isinstance(item, dict)]
+    return []
+
+
+def _normalize_battery_record(battery):
+    """Map v2 battery list/detail fields onto the sensor payload."""
+    if not isinstance(battery, dict):
+        return None
+    record = dict(battery)
+    cabinet = record.get("batteryCabinetBean")
+    if isinstance(cabinet, dict):
+        for key, value in cabinet.items():
+            if record.get(key) in (None, "", "--") and value not in (None, "", "--"):
+                record[key] = value
+    if not record.get("batSn"):
+        record["batSn"] = (
+            record.get("sn")
+            or record.get("batterySn")
+            or record.get("bmsSn")
+        )
+    if record.get("batSoc") in (None, "", "--"):
+        for key in ("soc", "batEnergyPercent", "batterySoc", "batSocValue"):
+            if record.get(key) not in (None, "", "--"):
+                record["batSoc"] = record[key]
+                break
+    if record.get("batTemperature") in (None, "", "--"):
+        for key in ("temperature", "batTemp", "temp", "batteryTemp"):
+            if record.get(key) not in (None, "", "--"):
+                record["batTemperature"] = record[key]
+                break
+    return record
+
+
+def _battery_belongs_to_plant(battery, plant):
+    """True when a battery page row belongs to this plant."""
+    plant_uid = plant.get("plantUid")
+    plant_name = plant.get("plantName")
+    device_sns = {
+        sn
+        for sn in (plant.get("deviceSnList") or [])
+        if sn
+    }
+    for device in plant.get("devices") or []:
+        if device.get("deviceSn"):
+            device_sns.add(device["deviceSn"])
+    if battery.get("plantUid") and plant_uid:
+        return battery.get("plantUid") == plant_uid
+    if battery.get("plantName") and plant_name:
+        return battery.get("plantName") == plant_name
+    if battery.get("deviceSn") and device_sns:
+        return battery.get("deviceSn") in device_sns
+    return True
+
+
+def _merge_plant_batteries(plant, incoming):
+    """Merge battery rows by serial, keeping SOC and temperature when present."""
+    merged = []
+    index = {}
+    for battery in list(plant.get("batteries") or []) + list(incoming or []):
+        record = _normalize_battery_record(battery)
+        if not record or not record.get("batSn"):
+            continue
+        sn = record["batSn"]
+        if sn in index:
+            current = merged[index[sn]]
+            current.update({k: v for k, v in record.items() if v not in (None, "", "--")})
+        else:
+            index[sn] = len(merged)
+            merged.append(record)
+    if merged:
+        plant["batteries"] = merged
+        plant["hasBattery"] = 1
+    return merged
 
 
 def _parse_api_data(
@@ -2381,48 +2489,30 @@ def _apply_storage_only_fields(device, ongrid_row, storage_row):
 
 def _latest_rawdata_row(region, session, device_sn, device_type):
     """Return the newest findRawdataPageList row for one raw-data table."""
-    data = {
-        "appProjectName": "elekeeper",
-        "clientDate": datetime.date.today().strftime("%Y-%m-%d"),
-        "lang": "en",
-        "timeStamp": int(time.time() * 1000),
-        "random": generatkey(32),
-        "clientId": "esolar-monitor-admin",
-    }
     now = datetime.datetime.now()
     plus_one_hour_end = now.replace(minute=59, second=59) + datetime.timedelta(hours=1)
     yesterday = plus_one_hour_end - datetime.timedelta(days=1)
-    payload = {
-        "deviceSn": device_sn,
-        "pageSize": 10,
-        "pageNo": 1,
-        "deviceType": device_type,
-        "timeStr": yesterday.strftime("%Y-%m-%d %H:%M:%S"),
-        "startTime": yesterday.strftime("%Y-%m-%d %H:%M:%S"),
-        "endTime": plus_one_hour_end.strftime("%Y-%m-%d %H:%M:%S"),
-    }
-    response = session.post(
-        base_url(region, session) + "/monitor/deviceData/findRawdataPageList",
-        data=payload | calc_signature(data),
-        timeout=WEB_TIMEOUT,
-    )
-    response.raise_for_status()
-    if response.status_code != 200:
-        raise ValueError(
-            f"Get device {device_sn} raw data error: {response.status_code}"
-        )
-    raw_data_payload = _parse_api_data(
-        response.json(),
-        f"findRawdataPageList for {device_sn} deviceType {device_type}",
+    context = f"findRawdataPageList for {device_sn} deviceType {device_type}"
+    raw_data_payload = _v2_data(
+        session,
+        region,
+        "/monitor/deviceData/findRawdataPageList",
+        {
+            "deviceSn": device_sn,
+            "pageSize": 10,
+            "pageNo": 1,
+            "deviceType": device_type,
+            "timeStr": yesterday.strftime("%Y-%m-%d"),
+            "startTime": yesterday.strftime("%Y-%m-%d %H:%M:%S"),
+            "endTime": plus_one_hour_end.strftime("%Y-%m-%d %H:%M:%S"),
+        },
+        context,
         required=False,
     )
-    if (
-        not isinstance(raw_data_payload, dict)
-        or not raw_data_payload.get("list")
-    ):
+    rows = _as_record_list(raw_data_payload)
+    if not rows:
         return None
-    raw_data = raw_data_payload["list"][0]
-    return raw_data if isinstance(raw_data, dict) else None
+    return rows[0]
 
 
 def web_get_device_raw_data(region, session, plant_info):
@@ -2697,36 +2787,16 @@ def web_get_sec_statistics(region, session, plant_info):
     try:
         for plant in plant_info["plantList"]:
             if "isInstallMeter" in plant and plant["isInstallMeter"] == 1:
-                data = {
-                    "plantUid": plant["plantUid"],
-                    'appProjectName': 'elekeeper',
-                    'clientDate': datetime.date.today().strftime("%Y-%m-%d"),
-                    'lang': 'en',
-                    'timeStamp': int(time.time() * 1000),
-                    'random': generatkey(32),
-                    'clientId': 'esolar-monitor-admin',
-                }
-
-                signed = calc_signature(data)
-
-                response = session.get(
-                    base_url(region, session) + "/monitor/sec/plantSECModuleList",
-                    params=signed,
-                    timeout=WEB_TIMEOUT
-                )
-
-                response.raise_for_status()
-
-                if response.status_code != 200:
-                    raise ValueError(f"Get plant SECModuleList data error: {response.status_code}")
-
-                answer = response.json()
-                module_data = _parse_api_data(
-                    answer,
+                module_data = _v2_data(
+                    session,
+                    region,
+                    "/monitor/sec/plantSECModuleList",
+                    {"plantUid": plant["plantUid"]},
                     f"plantSECModuleList for {plant.get('plantName')}",
                     required=False,
                 )
-                if module_data is not None and len(module_data) > 0:
+                module_data = _as_record_list(module_data)
+                if module_data:
                     for module in module_data:
                         if "moduleSn" in module and module["moduleSn"] is not None:
                             module_sn = module["moduleSn"]
@@ -2757,50 +2827,84 @@ def web_get_sec_statistics(region, session, plant_info):
 
 
 def web_get_batteries_data(region, session, plant_info):
-    """Retrieve the plant battery pack list (v1 getBatteryList still works)."""
+    """Retrieve the plant battery pack list from the Elekeeper v2 API."""
     if session is None:
         raise ValueError("Missing session identifier trying to obtain batteries")
 
     try:
         for plant in plant_info["plantList"]:
-            data = {
-                "plantUid": plant["plantUid"],
-                "pageSize": 100,
-                "pageNo": 1,
-                "searchOfficeIdArr": "1",
-                "appProjectName": "elekeeper",
-                "clientDate": datetime.date.today().strftime("%Y-%m-%d"),
-                "lang": "en",
-                "timeStamp": int(time.time() * 1000),
-                "random": generatkey(32),
-                "clientId": "esolar-monitor-admin",
-            }
-
-            signed = calc_signature(data)
-            response = session.get(
-                base_url(region, session) + "/monitor/battery/getBatteryList",
-                params=signed,
-                timeout=WEB_TIMEOUT,
-            )
-            response.raise_for_status()
-
-            battery_data = _parse_api_data(
-                response.json(),
-                f"getBatteryList for {plant.get('plantName')}",
-                required=False,
-            )
-            api_list = None
-            if isinstance(battery_data, dict):
-                api_list = battery_data.get("list")
-            elif isinstance(battery_data, list):
-                api_list = battery_data
+            api_list = []
+            page_no = 1
+            while page_no <= 20:
+                battery_data = _v2_data(
+                    session,
+                    region,
+                    "/monitor/battery/userBatteryPage",
+                    {
+                        "pageNo": page_no,
+                        "pageSize": 100,
+                        "plantName": plant.get("plantName"),
+                        "plantUid": plant.get("plantUid"),
+                    },
+                    f"userBatteryPage for {plant.get('plantName')}",
+                    required=False,
+                )
+                page_rows = [
+                    row
+                    for row in _as_record_list(battery_data)
+                    if _battery_belongs_to_plant(row, plant)
+                ]
+                api_list.extend(page_rows)
+                total = None
+                if isinstance(battery_data, dict):
+                    total = battery_data.get("total")
+                if (
+                    not page_rows
+                    or (total is not None and len(api_list) >= int(total))
+                    or len(_as_record_list(battery_data)) < 100
+                ):
+                    break
+                page_no += 1
 
             if api_list:
-                plant["batteries"] = api_list
-                plant["hasBattery"] = 1
+                _merge_plant_batteries(plant, api_list)
             elif plant.get("batteries"):
+                _merge_plant_batteries(plant, plant.get("batteries"))
                 plant["hasBattery"] = 1
 
+            for battery in plant.get("batteries") or []:
+                bat_sn = battery.get("batSn")
+                if not bat_sn:
+                    continue
+                if battery.get("batSoc") not in (None, "", "--") and battery.get(
+                    "batTemperature"
+                ) not in (None, "", "--"):
+                    continue
+                try:
+                    detail = _v2_data(
+                        session,
+                        region,
+                        "/monitor/battery/getOneBatteryInfo",
+                        {"batSn": bat_sn},
+                        f"getOneBatteryInfo for {bat_sn}",
+                        required=False,
+                    )
+                except SessionAuthError:
+                    raise
+                except (requests.exceptions.RequestException, ValueError) as err:
+                    _LOGGER.debug("getOneBatteryInfo failed for %s: %s", bat_sn, err)
+                    continue
+                if isinstance(detail, dict):
+                    battery.update(
+                        {
+                            k: v
+                            for k, v in (_normalize_battery_record(detail) or {}).items()
+                            if v not in (None, "", "--")
+                        }
+                    )
+
+    except SessionAuthError:
+        raise
     except requests.exceptions.HTTPError as errh:
         raise requests.exceptions.HTTPError(errh)
     except requests.exceptions.ConnectionError as errc:
@@ -2821,42 +2925,36 @@ def web_get_device_battery_data(region, session, plant_info):
                 if device.get("hasBattery",0) == 0 or device.get("type",0) != 2: #only for devices with builtin batteries
                     continue
 
-                data = {
-                    "deviceSn": device["deviceSn"],
-                    'appProjectName': 'elekeeper',
-                    'clientDate': datetime.date.today().strftime("%Y-%m-%d"),
-                    'lang': 'en',
-                    'timeStamp': int(time.time() * 1000),
-                    'random': generatkey(32),
-                    'clientId': 'esolar-monitor-admin',
-                }
-
-                signed = calc_signature(data)
-
-                response = session.get(
-                    base_url(region, session) + "/monitor/battery/getOneDeviceBatteryInfo",  #typo from SAJ
-                    params = signed,
-                    timeout=WEB_TIMEOUT
-                )
-
-                response.raise_for_status()
-                if response.status_code != 200:
-                    raise ValueError(f"Get plant {plant["plantName"]} battery list data error: {response.status_code}")
-
-                answer = response.json()
-                battery_info = _parse_api_data(
-                    answer,
+                battery_info = _v2_data(
+                    session,
+                    region,
+                    "/monitor/battery/getOneDeviceBatteryInfo",
+                    {"deviceSn": device["deviceSn"]},
                     f"getOneDeviceBatteryInfo for {device.get('deviceSn')}",
                     required=False,
                 )
+                battery_info = _normalize_battery_record(battery_info)
                 if battery_info is None:
                     continue
-                if "baseBatteryBtnBeanList" in battery_info:
-                    del battery_info["baseBatteryBtnBeanList"]
-                if "batteries" in plant and plant["batteries"] is not None:
+                battery_info.pop("baseBatteryBtnBeanList", None)
+                battery_info.pop("batteryCabinetBean", None)
+                if plant.get("batteries"):
+                    matched = False
                     for battery in plant["batteries"]:
-                        if battery["batSn"] == device["deviceSn"]:
-                            battery.update(battery_info)
+                        if battery.get("batSn") in (
+                            device.get("deviceSn"),
+                            battery_info.get("batSn"),
+                        ) or battery.get("deviceSn") == device.get("deviceSn"):
+                            battery.update(
+                                {
+                                    k: v
+                                    for k, v in battery_info.items()
+                                    if v not in (None, "", "--")
+                                }
+                            )
+                            matched = True
+                    if not matched and battery_info.get("batSn"):
+                        _merge_plant_batteries(plant, [battery_info])
                 else:
                     device.update(battery_info)
 
@@ -2876,41 +2974,21 @@ def web_get_ems_list(region, session, plant_info):
 
     try:
         for plant in plant_info["plantList"]:
-            data = {
-                "plantUid": plant["plantUid"],
-                "pageSize": 100,
-                "pageNo": 1,
-                "usePage": 1,
-                'appProjectName': 'elekeeper',
-                'clientDate': datetime.date.today().strftime("%Y-%m-%d"),
-                'lang': 'en',
-                'timeStamp': int(time.time() * 1000),
-                'random': generatkey(32),
-                'clientId': 'esolar-monitor-admin',
-            }
-
-            signed = calc_signature(data)
-
-            response = session.get(
-                base_url(region, session) + "/monitor/plant/ems/getEmsListByPlant",
-                params = signed,
-                timeout=WEB_TIMEOUT
-            )
-
-            response.raise_for_status()
-
-            if response.status_code != 200:
-                raise ValueError(f"Get device {plant['plantName']} deviceList error: {response.status_code}")
-
-            answer = response.json()
-            ems_data = _parse_api_data(
-                answer,
+            ems_data = _v2_data(
+                session,
+                region,
+                "/monitor/plant/ems/getEmsListByPlant",
+                {
+                    "plantUid": plant["plantUid"],
+                    "pageSize": 100,
+                    "pageNo": 1,
+                    "usePage": 1,
+                },
                 f"getEmsListByPlant for {plant.get('plantName')}",
                 required=False,
             )
-            if isinstance(ems_data, dict) and "list" in ems_data:
-                ems_list = ems_data["list"]
-            else:
+            ems_list = _as_record_list(ems_data)
+            if not ems_list:
                 continue
 
             plant.update({"emsModules": ems_list})
