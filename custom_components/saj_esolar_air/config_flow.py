@@ -16,11 +16,13 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig
 
 from .const import (
+    CONF_APP_PROJECT_NAME,
     CONF_INVERTER_SENSORS,
     CONF_MONITORED_SITES,
     CONF_PLANT_UID,
     CONF_PORTAL_URL,
     CONF_PV_GRID_DATA,
+    DEFAULT_APP_PROJECT_NAME,
     DOMAIN,
     CONF_PLANT_UPDATE_INTERVAL,
     CONF_UPDATE_INTERVAL,
@@ -35,6 +37,7 @@ from .esolar import (
     PortalUrlError,
     clear_user_tokens,
     esolar_web_authenticate,
+    normalize_app_project_name,
     normalize_portal_origin,
     SessionAuthError,
     web_get_plant,
@@ -47,7 +50,7 @@ CONF_TITLE = "SAJ eSolar"
 _LOGGER = logging.getLogger(__name__)
 
 def _user_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
-    """Login form. Portal URL and plant UID are optional and empty by default."""
+    """Login form. Portal URL and plant UID are optional; app project name defaults to elekeeper."""
     defaults = defaults or {}
     username = defaults.get(CONF_USERNAME)
     return vol.Schema(
@@ -72,6 +75,13 @@ def _user_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
                 },
             ): str,
             vol.Optional(
+                CONF_APP_PROJECT_NAME,
+                description={
+                    "suggested_value": defaults.get(CONF_APP_PROJECT_NAME)
+                    or DEFAULT_APP_PROJECT_NAME
+                },
+            ): str,
+            vol.Optional(
                 CONF_PLANT_UID,
                 description={"suggested_value": defaults.get(CONF_PLANT_UID) or ""},
             ): str,
@@ -80,7 +90,7 @@ def _user_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
 
 
 def _config_data(user_input: dict[str, Any]) -> dict[str, Any]:
-    """Keep only connection fields, dropping an empty portal URL or plant UID."""
+    """Keep only connection fields, dropping empty optional fields and default values."""
     data = {
         CONF_REGION: user_input[CONF_REGION],
         CONF_USERNAME: user_input[CONF_USERNAME],
@@ -89,6 +99,11 @@ def _config_data(user_input: dict[str, Any]) -> dict[str, Any]:
     portal = normalize_portal_origin(user_input.get(CONF_PORTAL_URL))
     if portal:
         data[CONF_PORTAL_URL] = portal
+    app_project_name = normalize_app_project_name(
+        user_input.get(CONF_APP_PROJECT_NAME)
+    )
+    if app_project_name != DEFAULT_APP_PROJECT_NAME:
+        data[CONF_APP_PROJECT_NAME] = app_project_name
     plant_uid = str(user_input.get(CONF_PLANT_UID) or "").strip()
     if plant_uid:
         data[CONF_PLANT_UID] = plant_uid
@@ -101,9 +116,21 @@ def _merge_config(existing: dict[str, Any], user_input: dict[str, Any]) -> dict[
     data = {**existing, **cleaned}
     if CONF_PORTAL_URL not in cleaned:
         data.pop(CONF_PORTAL_URL, None)
+    if CONF_APP_PROJECT_NAME not in cleaned:
+        data.pop(CONF_APP_PROJECT_NAME, None)
     if CONF_PLANT_UID not in cleaned:
         data.pop(CONF_PLANT_UID, None)
     return data
+
+
+def _clear_tokens_if_project_changed(
+    entry_data: dict[str, Any], new_data: dict[str, Any]
+) -> None:
+    """Drop the cached token when the white-label project name changes."""
+    old_name = normalize_app_project_name(entry_data.get(CONF_APP_PROJECT_NAME))
+    new_name = normalize_app_project_name(new_data.get(CONF_APP_PROJECT_NAME))
+    if old_name != new_name:
+        clear_user_tokens(new_data[CONF_USERNAME], new_data[CONF_PASSWORD])
 
 class ESolarHub:
     """SAJ eSolar configuration validations."""
@@ -119,6 +146,7 @@ class ESolarHub:
         password: str,
         portal_url: str | None = None,
         plant_uid: str | None = None,
+        app_project_name: str | None = None,
     ) -> bool:
         """Download and list available plants, or the one fixed UID."""
         try:
@@ -132,6 +160,7 @@ class ESolarHub:
                         password,
                         force_login=attempt > 0,
                         portal_url=portal_url,
+                        app_project_name=app_project_name,
                     )
                     if plant_uid:
                         plants = web_get_plant_by_uid(
@@ -185,6 +214,7 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
         data[CONF_PASSWORD],
         data.get(CONF_PORTAL_URL),
         data.get(CONF_PLANT_UID),
+        data.get(CONF_APP_PROJECT_NAME),
     ):
         raise InvalidAuth
     return {"plant_list": hub.plant_list}
@@ -334,6 +364,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     f"Reconfigure: Store data in hass. {self.data}"
                 )
 
+                _clear_tokens_if_project_changed(
+                    self._get_reconfigure_entry().data, self.data
+                )
                 return self.async_update_reload_and_abort(
                     self._get_reconfigure_entry(),
                     data=self.data,
@@ -379,6 +412,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         else:
             self.sites = [site["plantName"] for site in info["plant_list"]]
             if len(self.sites) == 1:
+                _clear_tokens_if_project_changed(entry.data, self.data)
                 return self.async_update_reload_and_abort(
                     self._get_reconfigure_entry(),
                     data=self.data,

@@ -5,10 +5,14 @@
         "data": {
           "username": "Gebruikersnaam",
           "password": "Wachtwoord",
+          "app_project_name": "App-projectnaam",
           "region": "Selecteer de regio waar uw zonne-energiesysteem zich bevindt."
         },
         "description": "Voer de gebruikersnaam en het wachtwoord van uw SAJ eSolar-account in",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Optioneel. De appProjectName die met API-verzoeken wordt verzonden. Leeg laten voor het standaardportaal (elekeeper). Voorbeeld voor Greenheiss: oem4Greenheiss."
+        }
       },
       "sites": {
         "data": {
@@ -21,10 +25,14 @@
         "data": {
           "username": "Gebruikersnaam",
           "password": "Wachtwoord",
+          "app_project_name": "App-projectnaam",
           "region": "Selecteer de regio waar uw zonne-energiesysteem zich bevindt."
         },
         "description": "Voer de gebruikersnaam en het wachtwoord van uw SAJ eSolar-account in",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Optioneel. De appProjectName die met API-verzoeken wordt verzonden. Leeg laten voor het standaardportaal (elekeeper). Voorbeeld voor Greenheiss: oem4Greenheiss."
+        }
       },
       "reconfigure_sites": {
         "data": {

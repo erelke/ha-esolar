@@ -5,10 +5,14 @@
         "data": {
           "username": "Nom d'utilisateur",
           "password": "Mot de passe",
+          "app_project_name": "Nom du projet d'application",
           "region": "Veuillez sélectionner la région où se trouve votre système d'énergie solaire."
         },
         "description": "Veuillez entrer le nom d'utilisateur et le mot de passe de votre compte SAJ eSolar",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Facultatif. L'appProjectName envoyé avec les requêtes API. Laissez vide pour le portail par défaut (elekeeper). Exemple pour Greenheiss : oem4Greenheiss."
+        }
       },
       "sites": {
         "data": {
@@ -21,10 +25,14 @@
         "data": {
           "username": "Nom d'utilisateur",
           "password": "Mot de passe",
+          "app_project_name": "Nom du projet d'application",
           "region": "Veuillez sélectionner la région où se trouve votre système d'énergie solaire."
         },
         "description": "Veuillez entrer le nom d'utilisateur et le mot de passe de votre compte SAJ eSolar",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Facultatif. L'appProjectName envoyé avec les requêtes API. Laissez vide pour le portail par défaut (elekeeper). Exemple pour Greenheiss : oem4Greenheiss."
+        }
       },
       "reconfigure_sites": {
         "data": {

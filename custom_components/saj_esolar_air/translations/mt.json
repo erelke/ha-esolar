@@ -5,10 +5,14 @@
         "data": {
           "username": "Isem tal-utent",
           "password": "Password",
+          "app_project_name": "Isem tal-proġett tal-app",
           "region": "Agħżel ir-reġjun fejn jinsab is-sistema solari tiegħek."
         },
         "description": "Daħħal l-username u l-password tal-kont SAJ eSolar tiegħek",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Fakultattiv. L-appProjectName mibgħut ma' talbiet API. Ħallih vojt għall-portal default (elekeeper). Eżempju għal Greenheiss: oem4Greenheiss."
+        }
       },
       "sites": {
         "data": {
@@ -21,10 +25,14 @@
         "data": {
           "username": "Isem tal-utent",
           "password": "Password",
+          "app_project_name": "Isem tal-proġett tal-app",
           "region": "Agħżel ir-reġjun fejn jinsab is-sistema solari tiegħek."
         },
         "description": "Daħħal l-username u l-password tal-kont SAJ eSolar tiegħek",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Fakultattiv. L-appProjectName mibgħut ma' talbiet API. Ħallih vojt għall-portal default (elekeeper). Eżempju għal Greenheiss: oem4Greenheiss."
+        }
       },
       "reconfigure_sites": {
         "data": {

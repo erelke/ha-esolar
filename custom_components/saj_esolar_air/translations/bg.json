@@ -5,10 +5,14 @@
         "data": {
           "username": "Потребителско име",
           "password": "Парола",
+          "app_project_name": "Име на проекта в приложението",
           "region": "Изберете региона, в който се намира вашата слънчева система."
         },
         "description": "Въведете потребителско име и парола за вашия SAJ eSolar акаунт",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "По желание. appProjectName, изпращан с API заявките. Оставете празно за стандартния портал (elekeeper). Пример за Greenheiss: oem4Greenheiss."
+        }
       },
       "sites": {
         "data": {
@@ -21,10 +25,14 @@
         "data": {
           "username": "Потребителско име",
           "password": "Парола",
+          "app_project_name": "Име на проекта в приложението",
           "region": "Изберете региона, в който се намира вашата слънчева система."
         },
         "description": "Въведете потребителско име и парола за вашия SAJ eSolar акаунт",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "По желание. appProjectName, изпращан с API заявките. Оставете празно за стандартния портал (elekeeper). Пример за Greenheiss: oem4Greenheiss."
+        }
       },
       "reconfigure_sites": {
         "data": {

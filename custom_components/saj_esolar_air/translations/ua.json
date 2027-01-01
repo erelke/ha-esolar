@@ -5,10 +5,14 @@
         "data": {
           "username": "Ім'я користувача",
           "password": "Пароль",
+          "app_project_name": "Назва проєкту застосунку",
           "region": "Будь ласка, виберіть регіон, у якому знаходиться ваша сонячна енергосистема."
         },
         "description": "Будь ласка, введіть ім'я користувача та пароль для вашого облікового запису SAJ eSolar",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Необов'язково. appProjectName, який надсилається з API-запитами. Залиште порожнім для стандартного порталу (elekeeper). Приклад для Greenheiss: oem4Greenheiss."
+        }
       },
       "sites": {
         "data": {
@@ -21,10 +25,14 @@
         "data": {
           "username": "Ім'я користувача",
           "password": "Пароль",
+          "app_project_name": "Назва проєкту застосунку",
           "region": "Будь ласка, виберіть регіон, у якому знаходиться ваша сонячна енергосистема."
         },
         "description": "Будь ласка, введіть ім'я користувача та пароль для вашого облікового запису SAJ eSolar",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Необов'язково. appProjectName, який надсилається з API-запитами. Залиште порожнім для стандартного порталу (elekeeper). Приклад для Greenheiss: oem4Greenheiss."
+        }
       },
       "reconfigure_sites": {
         "data": {

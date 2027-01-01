@@ -5,10 +5,14 @@
         "data": {
           "username": "Ainm úsáideora",
           "password": "Pasfhocal",
+          "app_project_name": "Ainm tionscadail na haipe",
           "region": "Roghnaigh an réigiún ina bhfuil do chóras fuinnimh gréine."
         },
         "description": "Cuir isteach ainm úsáideora agus pasfhocal do chuntais SAJ eSolar",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Roghnach. An appProjectName a sheoltar le hiarratais API. Fág folamh don phortal réamhshocraithe (elekeeper). Sampla do Greenheiss: oem4Greenheiss."
+        }
       },
       "sites": {
         "data": {
@@ -21,10 +25,14 @@
         "data": {
           "username": "Ainm úsáideora",
           "password": "Pasfhocal",
+          "app_project_name": "Ainm tionscadail na haipe",
           "region": "Roghnaigh an réigiún ina bhfuil do chóras fuinnimh gréine."
         },
         "description": "Cuir isteach ainm úsáideora agus pasfhocal do chuntais SAJ eSolar",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Roghnach. An appProjectName a sheoltar le hiarratais API. Fág folamh don phortal réamhshocraithe (elekeeper). Sampla do Greenheiss: oem4Greenheiss."
+        }
       },
       "reconfigure_sites": {
         "data": {

@@ -5,10 +5,14 @@
         "data": {
           "username": "Erabiltzaile-izena",
           "password": "Pasahitza",
+          "app_project_name": "Aplikazioaren proiektuaren izena",
           "region": "Hautatu zure eguzki-sistema dagoen eskualdea."
         },
         "description": "Sartu SAJ eSolar kontuko erabiltzaile-izena eta pasahitza",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Aukerakoa. API eskaerekin bidaltzen den appProjectName. Utzi hutsik ohiko portalerako (elekeeper). Greenheiss-en adibidea: oem4Greenheiss."
+        }
       },
       "sites": {
         "data": {
@@ -21,10 +25,14 @@
         "data": {
           "username": "Erabiltzaile-izena",
           "password": "Pasahitza",
+          "app_project_name": "Aplikazioaren proiektuaren izena",
           "region": "Hautatu zure eguzki-sistema dagoen eskualdea."
         },
         "description": "Sartu SAJ eSolar kontuko erabiltzaile-izena eta pasahitza",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Aukerakoa. API eskaerekin bidaltzen den appProjectName. Utzi hutsik ohiko portalerako (elekeeper). Greenheiss-en adibidea: oem4Greenheiss."
+        }
       },
       "reconfigure_sites": {
         "data": {

@@ -15,6 +15,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
+    CONF_APP_PROJECT_NAME,
     CONF_MONITORED_SITES,
     CONF_PLANT_UID,
     CONF_PORTAL_URL,
@@ -194,6 +195,7 @@ def get_data(
     plants = options.get(CONF_MONITORED_SITES)
     use_pv_grid_attributes = options.get(CONF_PV_GRID_DATA)
     portal_url = config.get(CONF_PORTAL_URL)
+    app_project_name = config.get(CONF_APP_PROJECT_NAME)
     plant_uid = config.get(CONF_PLANT_UID)
 
     try:
@@ -211,6 +213,7 @@ def get_data(
             use_pv_grid_attributes,
             portal_url=portal_url,
             plant_uid=plant_uid,
+            app_project_name=app_project_name,
         )
 
     except PortalUrlError as err:

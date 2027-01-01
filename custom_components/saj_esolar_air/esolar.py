@@ -12,7 +12,7 @@ import requests
 from dateutil.relativedelta import relativedelta
 from .elekeeper import encrypt, is_today, prepare_data_for_query
 from .tls import AiaHTTPAdapter
-from .const import UNAVAILABLE_PLANTS
+from .const import DEFAULT_APP_PROJECT_NAME, UNAVAILABLE_PLANTS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -120,6 +120,24 @@ def portal_origin(region, portal_url=None):
         raise ValueError("Region not set. Please run Configure again")
 
 
+def normalize_app_project_name(app_project_name):
+    """Return a non-empty appProjectName, defaulting to elekeeper."""
+    if app_project_name is None:
+        return DEFAULT_APP_PROJECT_NAME
+    text = str(app_project_name).strip()
+    return text or DEFAULT_APP_PROJECT_NAME
+
+
+def _request_app_project_name(session=None):
+    """appProjectName for this session, falling back to the default."""
+    value = (
+        getattr(session, "esolar_app_project_name", None)
+        if session is not None
+        else None
+    )
+    return normalize_app_project_name(value)
+
+
 def _request_origin(region, session=None):
     """Origin for this session, falling back to the regional portal."""
     origin = getattr(session, "esolar_origin", None) if session is not None else None
@@ -154,6 +172,7 @@ def get_esolar_data(
     *,
     portal_url=None,
     plant_uid=None,
+    app_project_name=None,
 ):
     """SAJ eSolar Data Update."""
     if BASIC_TEST:
@@ -172,6 +191,7 @@ def get_esolar_data(
                 force_login=force_login,
                 portal_url=portal_url,
                 plant_uid=plant_uid,
+                app_project_name=app_project_name,
             )
         except SessionAuthError as err:
             last_auth_error = err
@@ -208,12 +228,14 @@ def _fetch_esolar_data(
     force_login: bool = False,
     portal_url=None,
     plant_uid=None,
+    app_project_name=None,
 ):
     """Fetch SAJ plant data using the current or freshly obtained session."""
     global WEB_PLANT_DATA
 
     custom_origin = normalize_portal_origin(portal_url)
     fixed_uid = str(plant_uid).strip() if plant_uid else None
+    project_name = normalize_app_project_name(app_project_name)
 
     try:
         session = esolar_web_authenticate(
@@ -222,6 +244,7 @@ def _fetch_esolar_data(
             password,
             force_login=force_login,
             portal_url=custom_origin,
+            app_project_name=project_name,
         )
         plant_info = None
         cached = None
@@ -238,6 +261,7 @@ def _fetch_esolar_data(
             and cached.get("plant_info") is not None
             and cached.get("portal_origin") == custom_origin
             and cached.get("plant_uid") == fixed_uid
+            and cached.get("app_project_name") == project_name
         ):
             plant_info = cached["plant_info"]
 
@@ -265,6 +289,7 @@ def _fetch_esolar_data(
                     "plant_info": plant_info,
                     "portal_origin": custom_origin,
                     "plant_uid": fixed_uid,
+                    "app_project_name": project_name,
                 }
             }
         else:
@@ -337,10 +362,14 @@ def _fetch_esolar_data(
     return plant_info
 
 
-def _v2_common_fields():
+def _v2_common_fields(app_project_name=None, session=None):
     """Common JSON fields used for SAJ v2 login and token requests."""
+    if app_project_name is None:
+        project_name = _request_app_project_name(session)
+    else:
+        project_name = normalize_app_project_name(app_project_name)
     return {
-        "appProjectName": "elekeeper",
+        "appProjectName": project_name,
         "clientDate": datetime.date.today().strftime("%Y-%m-%d"),
         "lang": "en",
         "timeStamp": int(time.time() * 1000),
@@ -350,7 +379,7 @@ def _v2_common_fields():
     }
 
 
-def _prepare_web_session(region, portal_url=None):
+def _prepare_web_session(region, portal_url=None, app_project_name=None):
     """Create a requests session with Elekeeper frontend-like headers."""
     session = requests.Session()
     adapter = AiaHTTPAdapter()
@@ -358,7 +387,8 @@ def _prepare_web_session(region, portal_url=None):
     session.mount("https://", adapter)
     origin = portal_origin(region, portal_url)
     session.esolar_origin = origin
-    common = _v2_common_fields()
+    session.esolar_app_project_name = normalize_app_project_name(app_project_name)
+    common = _v2_common_fields(session=session)
     session.headers.update(
         {
             "User-Agent": BROWSER_USER_AGENT,
@@ -396,7 +426,7 @@ def _v2_request_headers(common):
 
 def _post_v2(session, region, path, payload):
     """POST JSON to a SAJ v2 endpoint using Elekeeper frontend headers."""
-    common = _v2_common_fields()
+    common = _v2_common_fields(session=session)
     return session.post(
         base_url_v2(region, session) + path,
         json=payload | common,
@@ -704,14 +734,19 @@ def _perform_login(region, session, username, password):
 
 
 def esolar_web_authenticate(
-    region, username, password, force_login=False, portal_url=None
+    region,
+    username,
+    password,
+    force_login=False,
+    portal_url=None,
+    app_project_name=None,
 ):
     """Authenticate the user to the SAJ's WEB Portal."""
     if BASIC_TEST:
         return True
 
     try:
-        session = _prepare_web_session(region, portal_url)
+        session = _prepare_web_session(region, portal_url, app_project_name)
         stored_data = read_user_data(username, password)
 
         if (

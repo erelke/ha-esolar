@@ -5,10 +5,14 @@
         "data": {
           "username": "Uporabniško ime",
           "password": "Geslo",
+          "app_project_name": "Ime projekta aplikacije",
           "region": "Izberite regijo, kjer se nahaja vaš sončni sistem."
         },
         "description": "Vnesite uporabniško ime in geslo za vaš SAJ eSolar račun",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Neobvezno. appProjectName, poslan z zahtevki API. Pustite prazno za privzeti portal (elekeeper). Primer za Greenheiss: oem4Greenheiss."
+        }
       },
       "sites": {
         "data": {
@@ -21,10 +25,14 @@
         "data": {
           "username": "Uporabniško ime",
           "password": "Geslo",
+          "app_project_name": "Ime projekta aplikacije",
           "region": "Izberite regijo, kjer se nahaja vaš sončni sistem."
         },
         "description": "Vnesite uporabniško ime in geslo za vaš SAJ eSolar račun",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Neobvezno. appProjectName, poslan z zahtevki API. Pustite prazno za privzeti portal (elekeeper). Primer za Greenheiss: oem4Greenheiss."
+        }
       },
       "reconfigure_sites": {
         "data": {

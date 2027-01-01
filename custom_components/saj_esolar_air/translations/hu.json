@@ -7,10 +7,12 @@
           "password": "Jeszó",
           "region": "Kérlek, válaszd ki a régiót, amelyben a napelemes rendszered található.",
           "portal_url": "Portálcím",
+          "app_project_name": "App projekt neve",
           "plant_uid": "Telep UID"
         },
         "data_description": {
           "portal_url": "Nem kötelező. Hagyd üresen, ha a régió portálját használod. White-label Elekeeper oldalhoz írd be a https címet, például https://portal.example.com.",
+          "app_project_name": "Nem kötelező. Az API-kérésekkel küldött appProjectName érték. Hagyd üresen vagy elekeeper értéken az alapértelmezett SAJ Elekeeper portálhoz (például oem4Greenheiss Greenheiss esetén).",
           "plant_uid": "Nem kötelező. Hagyd üresen, ha a fiók teleplistájából választasz. A portálon látható szám a telep száma, nem ez az UID. Az UID a UUID az inverter részletes oldalának címében. Akkor kell, ha a teleplista üres."
         },
         "description": "Kérlek add meg a SAJ eSolar felhasználóneved és jelszavad!",
@@ -29,10 +31,12 @@
           "password": "Jeszó",
           "region": "Kérlek, válaszd ki a régiót, amelyben a napelemes rendszered található.",
           "portal_url": "Portálcím",
+          "app_project_name": "App projekt neve",
           "plant_uid": "Telep UID"
         },
         "data_description": {
           "portal_url": "Nem kötelező. Hagyd üresen, ha a régió portálját használod. White-label Elekeeper oldalhoz írd be a https címet, például https://portal.example.com.",
+          "app_project_name": "Nem kötelező. Az API-kérésekkel küldött appProjectName érték. Hagyd üresen vagy elekeeper értéken az alapértelmezett SAJ Elekeeper portálhoz (például oem4Greenheiss Greenheiss esetén).",
           "plant_uid": "Nem kötelező. Hagyd üresen, ha a fiók teleplistájából választasz. A portálon látható szám a telep száma, nem ez az UID. Az UID a UUID az inverter részletes oldalának címében. Akkor kell, ha a teleplista üres."
         },
         "description": "Kérlek add meg a SAJ eSolar felhasználóneved és jelszavad!",
@@ -44,10 +48,12 @@
           "password": "Jelszó",
           "region": "Kérlek, válaszd ki a régiót, amelyben a napelemes rendszered található.",
           "portal_url": "Portálcím",
+          "app_project_name": "App projekt neve",
           "plant_uid": "Telep UID"
         },
         "data_description": {
           "portal_url": "Nem kötelező. Hagyd üresen, ha a régió portálját használod. White-label Elekeeper oldalhoz írd be a https címet, például https://portal.example.com.",
+          "app_project_name": "Nem kötelező. Az API-kérésekkel küldött appProjectName érték. Hagyd üresen vagy elekeeper értéken az alapértelmezett SAJ Elekeeper portálhoz (például oem4Greenheiss Greenheiss esetén).",
           "plant_uid": "Nem kötelező. Hagyd üresen, ha a fiók teleplistájából választasz. A portálon látható szám a telep száma, nem ez az UID. Az UID a UUID az inverter részletes oldalának címében. Akkor kell, ha a teleplista üres."
         },
         "description": "Kérlek add meg a SAJ eSolar felhasználóneved és jelszavad!",

@@ -5,10 +5,14 @@
         "data": {
           "username": "Brukernavn",
           "password": "Passord",
+          "app_project_name": "App-prosjektnavn",
           "region": "Velg regionen der solenergianlegget ditt befinner seg."
         },
         "description": "Skriv inn brukernavn og passord for SAJ eSolar-kontoen din",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Valgfritt. appProjectName som sendes med API-forespørsler. La stå tomt for standardportalen (elekeeper). Eksempel for Greenheiss: oem4Greenheiss."
+        }
       },
       "sites": {
         "data": {
@@ -21,10 +25,14 @@
         "data": {
           "username": "Brukernavn",
           "password": "Passord",
+          "app_project_name": "App-prosjektnavn",
           "region": "Velg regionen der solenergianlegget ditt befinner seg."
         },
         "description": "Skriv inn brukernavn og passord for SAJ eSolar-kontoen din",
-        "title": "SAJ eSolar"
+        "title": "SAJ eSolar",
+        "data_description": {
+          "app_project_name": "Valgfritt. appProjectName som sendes med API-forespørsler. La stå tomt for standardportalen (elekeeper). Eksempel for Greenheiss: oem4Greenheiss."
+        }
       },
       "reconfigure_sites": {
         "data": {
