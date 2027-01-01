@@ -316,7 +316,8 @@ class ESolarPlantPvPowerSensor(ESolarPlantDashboardSensor):
             power = _float_value(
                 plant.get("totalPvPower", plant.get("nowPower", plant.get("powerNow")))
             )
-            if power is None and plant.get("devices"):
+            devices = [device for device in (plant.get("devices") or []) if isinstance(device, dict)]
+            if power is None and len(devices) <= 1 and devices:
                 power = _float_value(_first_device(plant).get("powerNow"))
             if power is None:
                 self._attr_available = False

@@ -312,6 +312,7 @@ def _fetch_esolar_data(
         web_get_plant_statistics(region, session, plant_info)
         web_get_plant_overview(region, session, plant_info)
         web_get_device_info(region, session, plant_info)
+        web_get_inverter_energy_detail(region, session, plant_info)
         web_get_plant_flow_data(region, session, plant_info)
         web_get_device_raw_data(region, session, plant_info)
         web_get_alarm_list(region, session, plant_info, 1)
@@ -340,6 +341,7 @@ def _fetch_esolar_data(
                 _LOGGER.error("We don't have a battery for %s: %s", username, e)
         web_get_batteries_data(region, session, plant_info)
         web_get_device_battery_data(region, session, plant_info)
+        _compat_plant_pv_totals(plant_info)
         _compat_equivalent_hours(plant_info)
         _compat_dashboard_fields(plant_info)
         _compat_last_upload_time(plant_info)
@@ -1367,32 +1369,7 @@ def web_get_plant_statistics(region, session, plant_info):
                 if has_value:
                     plant[f"{legacy_prefix}{suffix}"] = round(total, 2)
 
-        # Derive daily environmental values using SAJ's own total ratios.
-        today_pv = plant.get("todayPvEnergy")
-        total_pv = plant.get("totalPvEnergy")
-
-        if today_pv is not None and total_pv not in (None, 0, 0.0):
-            total_co2 = plant.get("totalReduceCo2")
-            total_trees = plant.get("totalPlantTreeNum")
-            total_coal = plant.get("totalCoal")
-
-            if total_co2 is not None:
-                plant["todayReduceCo2"] = round(
-                    float(today_pv) * float(total_co2) / float(total_pv),
-                    4,
-                )
-
-            if total_trees is not None:
-                plant["todayPlantTreeNum"] = round(
-                    float(today_pv) * float(total_trees) / float(total_pv),
-                    4,
-                )
-
-            if total_coal is not None:
-                plant["todayCoal"] = round(
-                    float(today_pv) * float(total_coal) / float(total_pv),
-                    4,
-                )
+        _derive_today_environment(plant)
 
 DEVICE_TYPE_INVERTER = 1
 DEVICE_TYPE_MODULE = 2
@@ -1657,8 +1634,266 @@ def _compat_inverter_statistics(device, detail_data):
 
     if stats.get("todayPvEnergy") is None and device.get("todayPvEnergy") is not None:
         stats["todayPvEnergy"] = device["todayPvEnergy"]
+    if stats.get("monthPvEnergy") is None and device.get("monthPvEnergy") is not None:
+        stats["monthPvEnergy"] = device["monthPvEnergy"]
+    if stats.get("totalPvEnergy") is None and device.get("totalPvEnergy") is not None:
+        stats["totalPvEnergy"] = device["totalPvEnergy"]
+    if stats.get("yearPvEnergy") is None and device.get("yearPvEnergy") is not None:
+        stats["yearPvEnergy"] = device["yearPvEnergy"]
 
     device["deviceStatisticsData"] = stats
+
+
+def _derive_today_environment(plant):
+    """Fill today's CO2, tree and coal values from the plant PV ratio."""
+    today_pv = plant.get("todayPvEnergy")
+    total_pv = plant.get("totalPvEnergy")
+    if today_pv is None or total_pv in (None, 0, 0.0):
+        return
+    total_co2 = plant.get("totalReduceCo2")
+    total_trees = plant.get("totalPlantTreeNum")
+    total_coal = plant.get("totalCoal")
+    if total_co2 is not None:
+        plant["todayReduceCo2"] = round(
+            float(today_pv) * float(total_co2) / float(total_pv),
+            4,
+        )
+    if total_trees is not None:
+        plant["todayPlantTreeNum"] = round(
+            float(today_pv) * float(total_trees) / float(total_pv),
+            4,
+        )
+    if total_coal is not None:
+        plant["todayCoal"] = round(
+            float(today_pv) * float(total_coal) / float(total_pv),
+            4,
+        )
+
+
+def _inverter_devices(plant):
+    """Return the plant inverter dicts."""
+    return [
+        device
+        for device in (plant.get("devices") or [])
+        if _is_inverter_device(device)
+    ]
+
+
+def _device_pv_number(device, *keys):
+    """Return the first numeric PV field from inverter stats or the device."""
+    stats = device.get("deviceStatisticsData")
+    if not isinstance(stats, dict):
+        stats = {}
+    for key in keys:
+        value = _float_or_none(_raw_value(stats.get(key), device.get(key)))
+        if value is not None:
+            return value
+    return None
+
+
+def _set_device_pv_field(device, key, value):
+    """Store a per-inverter PV value on the device and its statistics block."""
+    number = _float_or_none(value)
+    if number is None:
+        return
+    device[key] = number
+    stats = device.get("deviceStatisticsData")
+    if not isinstance(stats, dict):
+        stats = {}
+    stats[key] = number
+    device["deviceStatisticsData"] = stats
+
+
+def _apply_inverter_energy_detail(device, detail):
+    """Copy getInverterEnergyDetail PV fields onto one inverter."""
+    if not isinstance(detail, dict):
+        return
+    _set_device_pv_field(device, "todayPvEnergy", detail.get("todayEnergy"))
+    _set_device_pv_field(device, "monthPvEnergy", detail.get("monthEnergy"))
+    _set_device_pv_field(device, "totalPvEnergy", detail.get("totalEnergy"))
+    if detail.get("yearEnergy") is not None:
+        _set_device_pv_field(device, "yearPvEnergy", detail.get("yearEnergy"))
+    power = _float_or_none(detail.get("powerNow"))
+    if power is not None:
+        _set_device_pv_field(device, "powerNow", power)
+        if device.get("pvPower") in (None, ""):
+            device["pvPower"] = power
+
+
+def _chart_series_total(chart_data, legend_key):
+    """Sum one getCommonChartData series."""
+    if not isinstance(chart_data, dict):
+        return None
+    for series in chart_data.get("yAxis") or []:
+        if not isinstance(series, dict) or series.get("legendKey") != legend_key:
+            continue
+        total = 0.0
+        has_value = False
+        for value in series.get("dataList") or []:
+            number = _float_or_none(value)
+            if number is None:
+                continue
+            total += number
+            has_value = True
+        if has_value:
+            return round(total, 2)
+    return None
+
+
+def _fetch_inverter_year_pv(region, session, plant, device_sn):
+    """Return one inverter's year-to-date PV energy from the plant chart."""
+    today = datetime.date.today()
+    chart_data = _v2_data(
+        session,
+        region,
+        "/monitor/plant/chart/getCommonChartData",
+        {
+            "chartDateType": 4,
+            "chartYear": today.strftime("%Y"),
+            "snType": 1,
+            "deviceSn": device_sn,
+            "commonChartType": 3,
+        },
+        f"getCommonChartData year for {device_sn}",
+        required=False,
+    )
+    return _chart_series_total(chart_data, "PV_PRODUCTION")
+
+
+def web_get_inverter_energy_detail(region, session, plant_info):
+    """Load per-inverter today/month/total PV energy from getInverterEnergyDetail."""
+    if session is None:
+        raise ValueError("Missing session identifier trying to obtain inverter energy")
+
+    today = datetime.date.today()
+    for plant in plant_info.get("plantList") or []:
+        inverters = _inverter_devices(plant)
+        for device in inverters:
+            device_sn = device.get("deviceSn")
+            if not device_sn:
+                continue
+            try:
+                detail = _v2_data(
+                    session,
+                    region,
+                    "/monitor/device/getInverterEnergyDetail",
+                    {"deviceSn": device_sn},
+                    f"getInverterEnergyDetail for {device_sn}",
+                    required=False,
+                )
+            except requests.exceptions.RequestException as err:
+                _LOGGER.warning(
+                    "Inverter energy detail failed for %s: %s",
+                    device_sn,
+                    err,
+                )
+                detail = None
+            _apply_inverter_energy_detail(device, detail)
+            if len(inverters) < 2:
+                continue
+            if device.get("yearPvEnergy") is not None:
+                continue
+            try:
+                year_pv = _fetch_inverter_year_pv(region, session, plant, device_sn)
+            except requests.exceptions.RequestException as err:
+                _LOGGER.warning(
+                    "Inverter year chart failed for %s: %s",
+                    device_sn,
+                    err,
+                )
+                year_pv = None
+            if year_pv is None and today.month == 1 and today.day == 1:
+                year_pv = _device_pv_number(device, "monthPvEnergy", "todayPvEnergy")
+            _set_device_pv_field(device, "yearPvEnergy", year_pv)
+
+
+def _plant_metric_tolerance(key):
+    """Return the absolute tolerance used when comparing plant and inverter PV."""
+    if key in ("totalPvPower", "nowPower", "powerNow"):
+        return 5.0
+    if key == "totalPvEnergy":
+        return 0.05
+    return 0.02
+
+
+def _plant_value_is_aggregate(plant_value, inverter_values, abs_tol):
+    """True when the plant reading is larger than every inverter reading."""
+    present = [value for value in inverter_values if value is not None]
+    if plant_value is None or not present:
+        return False
+    return plant_value > max(present) + abs_tol
+
+
+def _reconcile_plant_metric(plant_value, inverter_values, abs_tol):
+    """Keep a plant aggregate, otherwise sum complete inverter readings."""
+    plant_number = _float_or_none(plant_value)
+    if _plant_value_is_aggregate(plant_number, inverter_values, abs_tol):
+        return plant_number
+    if inverter_values and all(value is not None for value in inverter_values):
+        return round(sum(inverter_values), 2)
+    return None
+
+
+def _compat_plant_pv_totals(plant_info):
+    """Make multi-inverter plant PV totals use an aggregate or a full sum."""
+    for plant in plant_info.get("plantList") or []:
+        inverters = _inverter_devices(plant)
+        if len(inverters) < 2:
+            continue
+
+        today_values = [
+            _device_pv_number(device, "todayPvEnergy") for device in inverters
+        ]
+        month_values = [
+            _device_pv_number(device, "monthPvEnergy") for device in inverters
+        ]
+        year_values = [
+            _device_pv_number(device, "yearPvEnergy") for device in inverters
+        ]
+        total_values = [
+            _device_pv_number(device, "totalPvEnergy") for device in inverters
+        ]
+        power_values = [
+            _device_pv_number(device, "powerNow", "pvPower", "pac")
+            for device in inverters
+        ]
+
+        plant["todayPvEnergy"] = _reconcile_plant_metric(
+            plant.get("todayPvEnergy"),
+            today_values,
+            _plant_metric_tolerance("todayPvEnergy"),
+        )
+        plant["monthPvEnergy"] = _reconcile_plant_metric(
+            plant.get("monthPvEnergy"),
+            month_values,
+            _plant_metric_tolerance("monthPvEnergy"),
+        )
+        plant["yearPvEnergy"] = _reconcile_plant_metric(
+            plant.get("yearPvEnergy"),
+            year_values,
+            _plant_metric_tolerance("yearPvEnergy"),
+        )
+        plant["totalPvEnergy"] = _reconcile_plant_metric(
+            plant.get("totalPvEnergy"),
+            total_values,
+            _plant_metric_tolerance("totalPvEnergy"),
+        )
+        plant_power = _raw_value(
+            plant.get("totalPvPower"),
+            plant.get("nowPower"),
+            plant.get("powerNow"),
+        )
+        reconciled_power = _reconcile_plant_metric(
+            plant_power,
+            power_values,
+            _plant_metric_tolerance("totalPvPower"),
+        )
+        plant["totalPvPower"] = reconciled_power
+        if plant.get("nowPower") is not None:
+            plant["nowPower"] = reconciled_power
+        if plant.get("powerNow") is not None:
+            plant["powerNow"] = reconciled_power
+        _derive_today_environment(plant)
 
 
 def _raw_value(*values):
@@ -1757,6 +1992,7 @@ def _compat_equivalent_hours(plant_info):
             _set_derived(plant, "todayEquivalentHours", round(today_energy / capacity, 2))
         if _float_or_none(plant.get("totalEquivalentHours")) is None and total_energy is not None:
             _set_derived(plant, "totalEquivalentHours", round(total_energy / capacity, 2))
+        multi_inverter = len(_inverter_devices(plant)) > 1
         for device in plant.get("devices") or []:
             if not _is_inverter_device(device):
                 continue
@@ -1772,7 +2008,7 @@ def _compat_equivalent_hours(plant_info):
                 )
                 if device_today is not None:
                     _set_derived(device, "todayEquivalentHours", round(device_today / capacity, 2))
-                elif plant.get("todayEquivalentHours") is not None:
+                elif not multi_inverter and plant.get("todayEquivalentHours") is not None:
                     _set_derived(device, "todayEquivalentHours", plant["todayEquivalentHours"])
             if _float_or_none(device.get("totalEquivalentHours")) is None:
                 device_total = _float_or_none(
@@ -1783,7 +2019,7 @@ def _compat_equivalent_hours(plant_info):
                 )
                 if device_total is not None:
                     _set_derived(device, "totalEquivalentHours", round(device_total / capacity, 2))
-                elif plant.get("totalEquivalentHours") is not None:
+                elif not multi_inverter and plant.get("totalEquivalentHours") is not None:
                     _set_derived(device, "totalEquivalentHours", plant["totalEquivalentHours"])
             if device.get("todayEquivalentHours") is not None:
                 _set_derived(stats, "todayEquivalentHours", device["todayEquivalentHours"])

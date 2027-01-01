@@ -74,6 +74,21 @@ def _first_number(*values):
     return None
 
 
+def _inverter_count(plant: dict | None) -> int:
+    devices = (plant or {}).get("devices") or []
+    return sum(1 for device in devices if isinstance(device, dict) and device.get("deviceSn"))
+
+
+def _inverter_or_single_plant(device_value, plant_value, plant: dict | None):
+    """Use the inverter reading; plant fallback is only safe on one-inverter plants."""
+    value = _first_number(device_value)
+    if value is not None:
+        return value
+    if _inverter_count(plant) <= 1:
+        return _first_number(plant_value)
+    return None
+
+
 def _grid_phase_defs(device: dict) -> list[dict]:
     """Return grid phases from live data, or a model-based fallback."""
     grid_list = _kit_stats(device).get("gridList") or device.get("gridList") or []
@@ -2111,10 +2126,13 @@ class ESolarInverterEnergyTotal(ESolarDevice):
                                 kit["totalEquivalentHours"]) > 0) else None
                         self._attr_extra_state_attributes[MODULE_SIGN] = kit["moduleSignal"] if (
                                 "moduleSignal" in kit and kit["moduleSignal"] is not None) else None
-                        total_pv = _first_number(
-                            _kit_stats(kit).get("totalPvEnergy"),
-                            kit.get("totalPvEnergy"),
+                        total_pv = _inverter_or_single_plant(
+                            _first_number(
+                                _kit_stats(kit).get("totalPvEnergy"),
+                                kit.get("totalPvEnergy"),
+                            ),
                             plant.get("totalPvEnergy"),
+                            plant,
                         )
                         if total_pv is None:
                             self._attr_available = False
@@ -2154,10 +2172,13 @@ class ESolarInverterEnergyToday(ESolarDevice):
                 for kit in plant["devices"]:
                     if kit.get("deviceSn") != self._inverter_sn:
                         continue
-                    today_pv = _first_number(
-                        _kit_stats(kit).get("todayPvEnergy"),
-                        kit.get("todayPvEnergy"),
+                    today_pv = _inverter_or_single_plant(
+                        _first_number(
+                            _kit_stats(kit).get("todayPvEnergy"),
+                            kit.get("todayPvEnergy"),
+                        ),
                         plant.get("todayPvEnergy"),
+                        plant,
                     )
                     if today_pv is None:
                         self._attr_available = False
@@ -2198,10 +2219,13 @@ class ESolarInverterEnergyMonth(ESolarDevice):
                 for kit in plant["devices"]:
                     if kit.get("deviceSn") != self._inverter_sn:
                         continue
-                    month_pv = _first_number(
-                        _kit_stats(kit).get("monthPvEnergy"),
-                        kit.get("monthPvEnergy"),
+                    month_pv = _inverter_or_single_plant(
+                        _first_number(
+                            _kit_stats(kit).get("monthPvEnergy"),
+                            kit.get("monthPvEnergy"),
+                        ),
                         plant.get("monthPvEnergy"),
+                        plant,
                     )
                     if month_pv is None:
                         self._attr_available = False
