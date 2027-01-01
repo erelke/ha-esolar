@@ -185,6 +185,18 @@ def offline_blocks_live_sensor(
     return True
 
 
+def device_info_supports_via_device_id(device_info_cls: type) -> bool:
+    """Return True when DeviceInfo accepts via_device_id.
+
+    Home Assistant 2026.8 turned DeviceInfo into a dataclass. Older releases
+    expose the accepted keys through TypedDict annotations.
+    """
+    dataclass_fields = getattr(device_info_cls, "__dataclass_fields__", None)
+    if isinstance(dataclass_fields, dict) and dataclass_fields:
+        return "via_device_id" in dataclass_fields
+    return "via_device_id" in getattr(device_info_cls, "__annotations__", {})
+
+
 def via_plant_kwargs(
     device_info_cls: type, domain: str, plant_uid: str, plant_device_id: str | None
 ) -> dict[str, Any]:
@@ -193,7 +205,9 @@ def via_plant_kwargs(
     Home Assistant added via_device_id to DeviceInfo in 2026.8 and deprecated
     via_device. Older releases raise TypeError on via_device_id.
     """
-    if "via_device_id" in getattr(device_info_cls, "__annotations__", {}):
+    if device_info_supports_via_device_id(device_info_cls):
+        if not plant_device_id:
+            return {}
         return {"via_device_id": plant_device_id}
     if not plant_uid:
         return {}

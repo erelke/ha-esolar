@@ -10,21 +10,38 @@ from .elekeeper import extract_number, split_camel_case, extract_date
 _LOGGER = logging.getLogger(__name__)
 
 
-def _via_plant(hass, plant_uid):
+def _via_plant(hass, plant_uid, config_entry_id):
     """Return the DeviceInfo argument linking a child device to its plant."""
-    return via_plant_kwargs(
-        DeviceInfo, DOMAIN, plant_uid, _plant_device_id(hass, plant_uid)
-    )
+    plant_device_id = None
+    if device_info_supports_via_device_id(DeviceInfo):
+        plant_device_id = _plant_device_id(hass, plant_uid, config_entry_id)
+    return via_plant_kwargs(DeviceInfo, DOMAIN, plant_uid, plant_device_id)
 
 
-def _plant_device_id(hass, plant_uid):
+def _plant_device_id(hass, plant_uid, config_entry_id):
     """Return the registry id of the plant device."""
-    if hass is None or not plant_uid:
+    if hass is None or not plant_uid or not config_entry_id:
         return None
-    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, plant_uid)})
+    lookup = getattr(dr.async_get(hass), "async_get_device_by_identifier", None)
+    if lookup is None:
+        return None
+    device = lookup((DOMAIN, plant_uid), config_entry_id)
     if device is None:
         return None
     return device.id
+
+
+def _ensure_plant_device(hass, config_entry_id, plant_name, plant_uid) -> None:
+    """Create the plant device before child devices look up its registry id."""
+    if hass is None or not config_entry_id or not plant_uid:
+        return
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=config_entry_id,
+        identifiers={(DOMAIN, plant_uid)},
+        manufacturer=MANUFACTURER,
+        model=PLANT_MODEL,
+        name=plant_name,
+    )
 
 
 def _safe_process_data(entity) -> None:
@@ -197,6 +214,7 @@ ICON_STATUS = "mdi:check-circle-outline"
 from .sensor_helpers import (
     as_number,
     battery_properties,
+    device_info_supports_via_device_id,
     find_inverter,
     first_present,
     has_value,
@@ -265,6 +283,10 @@ async def async_setup_entry(
         for plant in esolar_data["plantList"]:
             if plant["plantName"] != enabled_plant:
                 continue
+
+            _ensure_plant_device(
+                hass, entry.entry_id, plant["plantName"], plant["plantUid"]
+            )
 
             _LOGGER.debug(
                 "Setting up ESolarSensorPlant sensor for %s", plant["plantName"]
@@ -817,8 +839,9 @@ class ESolarDevice(CoordinatorEntity[ESolarCoordinator], SensorEntity):
         }
         if has_value(self._device_pc):
             info["model_id"] = str(self._device_pc)
-        link = _via_plant(self.hass, self._plant_uid)
-        info.update({key: value for key, value in link.items() if value})
+        info.update(
+            _via_plant(self.hass, self._plant_uid, self._coordinator.entry_id)
+        )
         return DeviceInfo(**info)
 
     async def async_update(self) -> None:
@@ -912,7 +935,9 @@ class ESolarMeter(CoordinatorEntity[ESolarCoordinator], SensorEntity):
             identifiers={
                 (DOMAIN, f"{self._plant_uid}_meter_{self._module_key}"),
             },
-            **_via_plant(self.hass, self._plant_uid),
+            **_via_plant(
+                self.hass, self._plant_uid, self._coordinator.entry_id
+            ),
         )
 
         return device_info
@@ -996,7 +1021,9 @@ class ESolarBattery(CoordinatorEntity[ESolarCoordinator], SensorEntity):
             identifiers={
                 (DOMAIN, f"{self._plant_uid}_battery_{self._bat_sn}"),
             },
-            **_via_plant(self.hass, self._plant_uid),
+            **_via_plant(
+                self.hass, self._plant_uid, self._coordinator.entry_id
+            ),
         )
 
         return device_info
