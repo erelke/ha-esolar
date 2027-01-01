@@ -183,3 +183,18 @@ def offline_blocks_live_sensor(
         sensor._attr_available = False
         sensor._attr_native_value = None
     return True
+
+
+def via_plant_kwargs(
+    device_info_cls: type, domain: str, plant_uid: str, plant_device_id: str | None
+) -> dict[str, Any]:
+    """Return the DeviceInfo argument linking a child device to its plant.
+
+    Home Assistant added via_device_id to DeviceInfo in 2026.8 and deprecated
+    via_device. Older releases raise TypeError on via_device_id.
+    """
+    if "via_device_id" in getattr(device_info_cls, "__annotations__", {}):
+        return {"via_device_id": plant_device_id}
+    if not plant_uid:
+        return {}
+    return {"via_device": (domain, plant_uid)}

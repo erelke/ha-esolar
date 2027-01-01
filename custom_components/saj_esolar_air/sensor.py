@@ -10,8 +10,15 @@ from .elekeeper import extract_number, split_camel_case, extract_date
 _LOGGER = logging.getLogger(__name__)
 
 
-def _via_plant_device_id(hass, plant_uid):
-    """Return the plant device id used as via_device_id for child devices."""
+def _via_plant(hass, plant_uid):
+    """Return the DeviceInfo argument linking a child device to its plant."""
+    return via_plant_kwargs(
+        DeviceInfo, DOMAIN, plant_uid, _plant_device_id(hass, plant_uid)
+    )
+
+
+def _plant_device_id(hass, plant_uid):
+    """Return the registry id of the plant device."""
     if hass is None or not plant_uid:
         return None
     device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, plant_uid)})
@@ -196,6 +203,7 @@ from .sensor_helpers import (
     inverter_properties,
     module_properties,
     offline_blocks_live_sensor,
+    via_plant_kwargs,
 )
 
 _LIVE_BATTERY_PROPS = frozenset({
@@ -809,9 +817,8 @@ class ESolarDevice(CoordinatorEntity[ESolarCoordinator], SensorEntity):
         }
         if has_value(self._device_pc):
             info["model_id"] = str(self._device_pc)
-        via_device_id = _via_plant_device_id(self.hass, self._plant_uid)
-        if via_device_id:
-            info["via_device_id"] = via_device_id
+        link = _via_plant(self.hass, self._plant_uid)
+        info.update({key: value for key, value in link.items() if value})
         return DeviceInfo(**info)
 
     async def async_update(self) -> None:
@@ -902,10 +909,10 @@ class ESolarMeter(CoordinatorEntity[ESolarCoordinator], SensorEntity):
             serial_number=self._module_sn,
             sw_version=self._sw_version,
             hw_version=self._hw_version,
-            via_device_id=_via_plant_device_id(self.hass, self._plant_uid),
             identifiers={
                 (DOMAIN, f"{self._plant_uid}_meter_{self._module_key}"),
             },
+            **_via_plant(self.hass, self._plant_uid),
         )
 
         return device_info
@@ -986,10 +993,10 @@ class ESolarBattery(CoordinatorEntity[ESolarCoordinator], SensorEntity):
             serial_number=self._bat_sn,
             sw_version=self._sw_version,
             hw_version=self._hw_version,
-            via_device_id=_via_plant_device_id(self.hass, self._plant_uid),
             identifiers={
                 (DOMAIN, f"{self._plant_uid}_battery_{self._bat_sn}"),
             },
+            **_via_plant(self.hass, self._plant_uid),
         )
 
         return device_info
